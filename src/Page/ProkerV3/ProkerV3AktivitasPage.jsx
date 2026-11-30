@@ -3143,7 +3143,7 @@ export default function ProkerV3AktivitasPage() {
                             )}
                             <div className="min-w-0 flex-1">
                               <p
-                                className="text-xs font-semibold text-gray-800 line-clamp-2"
+                                className="text-xs font-semibold text-gray-800"
                                 title={
                                   sc.StandarSubStandar ||
                                   sc.standar_sub_standar
@@ -3156,7 +3156,7 @@ export default function ProkerV3AktivitasPage() {
                               {(sc.IndikatorKinerja ||
                                 sc.indikator_kinerja) && (
                                 <p
-                                  className="text-[11px] text-gray-500 italic line-clamp-2 mt-0.5"
+                                  className="text-[11px] text-gray-500 italic mt-0.5"
                                   title={
                                     sc.IndikatorKinerja || sc.indikator_kinerja
                                   }
@@ -3622,7 +3622,7 @@ export default function ProkerV3AktivitasPage() {
                           <td className="py-3.5 px-4 font-semibold text-gray-900 leading-snug">
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="line-clamp-2">
+                                <span className="">
                                   {act.Aktivitas}
                                 </span>
                                 {Boolean(act.IsBatal || proker?.IsBatal) && (
@@ -5490,7 +5490,7 @@ export default function ProkerV3AktivitasPage() {
 
                   <div className="space-y-3">
                     <div className="bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs space-y-1">
-                      <div className="font-semibold text-gray-800 line-clamp-2">
+                      <div className="font-semibold text-gray-800">
                         {proker?.NamaProgram || "-"}
                       </div>
                       <div className="text-[11px] text-gray-500">
@@ -5581,7 +5581,7 @@ export default function ProkerV3AktivitasPage() {
                   Silakan berikan alasan mengapa aktivitas kegiatan ini
                   dibatalkan:
                 </p>
-                <div className="text-xs font-bold text-gray-900 bg-rose-50 border border-rose-200 p-2.5 rounded-lg line-clamp-2">
+                <div className="text-xs font-bold text-gray-900 bg-rose-50 border border-rose-200 p-2.5 rounded-lg">
                   {batalTargetAct?.Aktivitas}
                 </div>
               </div>
@@ -5657,7 +5657,7 @@ export default function ProkerV3AktivitasPage() {
                 Apakah Anda yakin ingin membatalkan status Batal dan
                 mengaktifkan kembali aktivitas ini?
               </p>
-              <div className="text-xs font-bold text-gray-900 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg line-clamp-2">
+              <div className="text-xs font-bold text-gray-900 bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg">
                 {batalTargetAct?.Aktivitas}
               </div>
 
@@ -5747,7 +5747,7 @@ export default function ProkerV3AktivitasPage() {
                       <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
                         Aktivitas yang ditolak:
                       </div>
-                      <div className="font-bold text-gray-900 line-clamp-2">
+                      <div className="font-bold text-gray-900">
                         {actToReject?.Aktivitas || "-"}
                       </div>
                       {actToReject?.PIC && (
@@ -6821,7 +6821,7 @@ export default function ProkerV3AktivitasPage() {
                   dikembalikan ke status <b>Draft</b> agar dapat
                   diedit/disesuaikan kembali oleh pengaju:
                 </p>
-                <div className="text-xs font-bold text-gray-900 bg-amber-50 border border-amber-200 p-2.5 rounded-lg line-clamp-2">
+                <div className="text-xs font-bold text-gray-900 bg-amber-50 border border-amber-200 p-2.5 rounded-lg">
                   {proker?.NamaProgram}
                 </div>
               </div>
