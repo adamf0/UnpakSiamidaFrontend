@@ -1939,7 +1939,10 @@ export default function ProkerV3Page() {
   };
 
   const canUseBatch =
-    isUnitUser || isVerifikatorUser || isAnggaranUser || isAdmin;
+    isUnitUser ||
+    (isVerifikatorUser && curRole !== "fakultas") ||
+    isAnggaranUser ||
+    isAdmin;
 
   // Clear selected prokers when filter or tab changes
   useEffect(() => {
@@ -1999,8 +2002,8 @@ export default function ProkerV3Page() {
       );
     }
 
-    // 2. User level verifikator (UPM / Evaluator / Fakultas)
-    if (isVerifikatorUser) {
+    // 2. User level verifikator (UPM / Evaluator; fakultas tidak memiliki aksi verifikasi proker)
+    if (isVerifikatorUser && curRole !== "fakultas") {
       if (activeTab === "menunggu") {
         return (
           !isVerifierApproved &&
@@ -2768,8 +2771,8 @@ export default function ProkerV3Page() {
                 );
               }
 
-              // Evaluator memverifikasi di level aktivitas, bukan di level program kerja
-              if (isEvaluator) {
+              // Evaluator dan role Fakultas tidak memiliki aksi Terima/Tolak/Revisi di level program kerja
+              if (isEvaluator || curRole === "fakultas") {
                 return (
                   <div className="flex items-center gap-1.5 flex-nowrap">
                     {historyBtn}
@@ -4148,7 +4151,7 @@ export default function ProkerV3Page() {
                   : curRole === "evaluator"
                     ? "Lingkup verifikasi aktivitas kegiatan program kerja. Klik 'Kelola' pada kolom Aktivitas & Dokumen untuk memverifikasi aktivitas unit."
                     : curRole === "fakultas"
-                    ? "Lingkup verifikasi program kerja. Anda dapat menyetujui (Terima Verifikator) atau menolak (Tolak Verifikator) program kerja yang diajukan."
+                    ? "Menampilkan data program kerja fakultas dan seluruh program studi di bawah naungannya."
                     : isAnggaran
                       ? "Verifikasi dan persetujuan alokasi anggaran program kerja seluruh unit/fakultas setelah diverifikasi oleh verifikator UPM."
                       : isAdmin
@@ -4578,8 +4581,8 @@ export default function ProkerV3Page() {
                   </button>
                 )}
 
-                {/* 2. User level verifikator (UPM / Fakultas) & Admin: Tombol Terima & Tolak Verifikator (Evaluator verifikasi di aktivitas) */}
-                {((isVerifikatorUser && !isEvaluator) || isAdmin) &&
+                {/* 2. User level verifikator (UPM) & Admin: Tombol Terima & Tolak Verifikator (Evaluator & Fakultas tidak verifikasi di level proker) */}
+                {((isVerifikatorUser && !isEvaluator && curRole !== "fakultas") || isAdmin) &&
                   activeTab !== "terima" &&
                   activeTab !== "tolak" && (
                     <>
@@ -4648,8 +4651,10 @@ export default function ProkerV3Page() {
                   </>
                 )}
 
-                {/* Revisi ke Draft jika verifikator / anggaran di tab terima atau tolak */}
-                {(isVerifikatorUser || isAnggaranUser || isAdmin) &&
+                {/* Revisi ke Draft jika verifikator (non-fakultas) / anggaran / admin di tab terima atau tolak */}
+                {((isVerifikatorUser && curRole !== "fakultas") ||
+                  isAnggaranUser ||
+                  isAdmin) &&
                   (activeTab === "terima" || activeTab === "tolak") && (
                     <button
                       type="button"

@@ -2158,7 +2158,7 @@ export default function DashboardIkuAnggaranChartCard({
                         </>
                       )}
                       <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
-                      <span className="font-medium text-gray-600 truncate max-w-xs">
+                      <span className="font-medium text-gray-600">
                         {chain.aktivitasNama}
                       </span>
                     </div>

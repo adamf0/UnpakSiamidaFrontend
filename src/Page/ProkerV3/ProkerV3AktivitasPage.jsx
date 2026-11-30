@@ -1934,6 +1934,7 @@ export default function ProkerV3AktivitasPage() {
   // Tombol revisi ke draft hanya tampil ketika status Verifikasi UPM / Verifikasi Anggaran diterima/ditolak,
   // hanya muncul di level verifikator dan anggaran
   const canRevisiDraftProker = useMemo(() => {
+    if (curRole === "fakultas") return false;
     if (!isVerifier && !isAnggaran) return false;
     const isVerifierDone =
       isProkerAccVerifikator ||
@@ -1944,6 +1945,7 @@ export default function ProkerV3AktivitasPage() {
     if (isAnggaran) return isAnggaranDone;
     return false;
   }, [
+    curRole,
     isVerifier,
     isAnggaran,
     isProkerAccVerifikator,
