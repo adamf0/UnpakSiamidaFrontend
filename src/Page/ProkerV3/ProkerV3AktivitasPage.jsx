@@ -2774,7 +2774,7 @@ export default function ProkerV3AktivitasPage() {
     }
 
     return (
-      <div className="flex flex-col items-start gap-1 py-1">
+      <div className="flex flex-col items-start gap-3 py-1">
         <RubberStamp
           status={statusType}
           size="sm"
