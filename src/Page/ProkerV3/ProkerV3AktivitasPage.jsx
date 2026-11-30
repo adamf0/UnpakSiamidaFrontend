@@ -3156,7 +3156,7 @@ export default function ProkerV3AktivitasPage() {
                               {(sc.IndikatorKinerja ||
                                 sc.indikator_kinerja) && (
                                 <p
-                                  className="text-[11px] text-gray-500 italic mt-0.5"
+                                  className="text-[11px] text-gray-500 mt-0.5"
                                   title={
                                     sc.IndikatorKinerja || sc.indikator_kinerja
                                   }
