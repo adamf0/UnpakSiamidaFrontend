@@ -4641,7 +4641,7 @@ export default function ProkerV3Page() {
           <RemoteTable
             ref={tableRef}
             endpoint={tableEndpoint}
-            mode="paging"
+            mode={isEvaluator || isAnggaran || isAdmin || curRole === "admin" ? "all" : "paging"}
             token={getValidToken()}
             listcolumns={listColumns}
             groupBy={

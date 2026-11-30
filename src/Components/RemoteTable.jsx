@@ -21,7 +21,7 @@ const RemoteTable = forwardRef(function RemoteTable(
     endpoint,
     listcolumns = [],
     listdata = null, //manul data
-    mode = "paging", // paging | sse | ndjson
+    mode = "paging", // paging | all | sse | ndjson
     renderAction,
     renderAddAction,
     renderBulkAction,
@@ -43,6 +43,7 @@ const RemoteTable = forwardRef(function RemoteTable(
   ref
 ) {
   const isManual = Array.isArray(listdata);
+  const isAllMode = mode === "all";
   const isStreaming = mode === "sse" || mode === "ndjson";
   // Hook dipanggil tanpa syarat agar urutan hook stabil saat forceShowActions berubah
   const featureActionsVisible = useFeatureActionVisibility();
@@ -183,8 +184,13 @@ const RemoteTable = forwardRef(function RemoteTable(
       const combinedFilters = [existingFilters, filterQuery].filter(Boolean).join(";");
 
       parsedUrl.searchParams.set("mode", mode);
-      parsedUrl.searchParams.set("page", String(page));
-      parsedUrl.searchParams.set("limit", String(limit));
+      if (isAllMode) {
+        parsedUrl.searchParams.delete("page");
+        parsedUrl.searchParams.delete("limit");
+      } else {
+        parsedUrl.searchParams.set("page", String(page));
+        parsedUrl.searchParams.set("limit", String(limit));
+      }
       if (search) {
         parsedUrl.searchParams.set("search", search);
       } else {
@@ -206,7 +212,7 @@ const RemoteTable = forwardRef(function RemoteTable(
       const separator = fullEndpoint.includes("?") ? "&" : "?";
       url =
         `${fullEndpoint}${separator}mode=${mode}` +
-        `&page=${page}&limit=${limit}` +
+        (isAllMode ? "" : `&page=${page}&limit=${limit}`) +
         `&search=${encodeURIComponent(search)}` +
         (filterQuery ? `&filters=${encodeURIComponent(filterQuery)}` : "");
     }
@@ -242,17 +248,24 @@ const RemoteTable = forwardRef(function RemoteTable(
         return; // ⛔ STOP di sini
       }
 
-      /* ===== SERVER PAGING ===== */
-      if (mode === "paging") {
+      /* ===== SERVER PAGING / ALL ===== */
+      if (mode === "paging" || mode === "all") {
         const json = await res.json();
         const rawData = json?.data ?? json?.Data ?? (Array.isArray(json) ? json : []);
         const items = Array.isArray(rawData) ? rawData : [];
         const adapted = applyAdapter(items);
-        setRows(adapted);
+        const finalRows =
+          mode === "all" && typeof filterFn === "function"
+            ? adapted.filter(filterFn)
+            : adapted;
+        setRows(finalRows);
         if (typeof onDataLoaded === "function") {
-          onDataLoaded(adapted, json);
+          onDataLoaded(finalRows, json);
         }
-        const totalCount = json?.total ?? json?.Total ?? items.length;
+        const totalCount =
+          mode === "all"
+            ? finalRows.length
+            : (json?.total ?? json?.Total ?? items.length);
         setTotal(typeof totalCount === "number" ? totalCount : (Number(totalCount) || 0));
         return;
       }
@@ -341,8 +354,8 @@ const RemoteTable = forwardRef(function RemoteTable(
     mode,
     search,
     filters,
-    limit,
-    isStreaming ? null : page,
+    isAllMode ? null : limit,
+    isStreaming || isAllMode ? null : page,
     isManual,
   ]);
 
@@ -732,7 +745,13 @@ const RemoteTable = forwardRef(function RemoteTable(
       </div>
 
       {/* PAGINATION */}
-      {(() => {
+      {isAllMode ? (
+        <div className="flex justify-between items-center px-4 py-3 border-t border-gray-100 bg-white">
+          <span className="text-sm text-gray-600">
+            Total Data {total}
+          </span>
+        </div>
+      ) : (() => {
         const totalPages = total > 0 ? Math.ceil(total / limit) : 1;
         const isPrevDisabled = page <= 1 || loading;
         const isNextDisabled = page >= totalPages || total === 0 || loading;

@@ -2785,7 +2785,7 @@ export default function ProkerV3AktivitasPage() {
         />
         {(s === "ditolak" || s === "revisi") && note && (
           <span
-            className={`text-[9.5px] italic px-1.5 py-0.5 rounded border line-clamp-2 max-w-[150px] ${
+            className={`text-[9.5px] italic px-1.5 py-0.5 rounded border ${
               s === "ditolak"
                 ? "text-rose-700 bg-rose-50 border-rose-200"
                 : "text-amber-700 bg-amber-50 border-amber-200"
@@ -3559,7 +3559,7 @@ export default function ProkerV3AktivitasPage() {
                           <td className="py-3.5 px-4 text-gray-700 leading-relaxed font-normal align-top min-w-[200px]">
                             {act.Output || act.output ? (
                               <div
-                                className="text-xs text-gray-800 line-clamp-3 leading-snug"
+                                className="text-xs text-gray-800"
                                 title={act.Output || act.output}
                               >
                                 {act.Output || act.output}
@@ -3575,7 +3575,7 @@ export default function ProkerV3AktivitasPage() {
                           <td className="py-3.5 px-4 text-gray-700 leading-relaxed font-normal align-top min-w-[200px]">
                             {act.Outcome || act.outcome ? (
                               <div
-                                className="text-xs text-gray-800 line-clamp-3 leading-snug"
+                                className="text-xs text-gray-800"
                                 title={act.Outcome || act.outcome}
                               >
                                 {act.Outcome || act.outcome}
