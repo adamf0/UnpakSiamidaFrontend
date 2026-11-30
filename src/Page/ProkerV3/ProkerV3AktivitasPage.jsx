@@ -487,6 +487,7 @@ export default function ProkerV3AktivitasPage() {
   const [actToReject, setActToReject] = useState(null);
   const [rejectRole, setRejectRole] = useState("");
   const [singleRejectReason, setSingleRejectReason] = useState("");
+  const [isEditingRejectNote, setIsEditingRejectNote] = useState(false);
   const [isSubmittingSingleReject, setIsSubmittingSingleReject] =
     useState(false);
   const [batchRejectModalOpen, setBatchRejectModalOpen] = useState(false);
@@ -2509,11 +2510,22 @@ export default function ProkerV3AktivitasPage() {
     setActToReject(act);
     setRejectRole(roleToUse);
     setSingleRejectReason("");
+    setIsEditingRejectNote(false);
+    setSingleRejectModalOpen(true);
+  };
+
+  // Edit Catatan Penolakan Evaluator (tidak mengubah status)
+  const handleOpenEditEvaluatorNoteModal = (act, currentNote) => {
+    if (!isEvaluator && !isAdmin) return;
+    setActToReject(act);
+    setRejectRole("evaluator");
+    setSingleRejectReason(String(currentNote || "").trim());
+    setIsEditingRejectNote(true);
     setSingleRejectModalOpen(true);
   };
 
   const handleSubmitSingleReject = async () => {
-    if (!canVerify) return;
+    if (!isEditingRejectNote && !canVerify) return;
     if (!singleRejectReason.trim()) {
       addToast("error", "Alasan penolakan wajib diisi");
       return;
@@ -2529,28 +2541,42 @@ export default function ProkerV3AktivitasPage() {
 
     try {
       const fd = new FormData();
-      fd.append("status", "ditolak");
-      fd.append("role", rejectRole || curRole);
       fd.append("catatan_penolakan", singleRejectReason.trim());
-      await apiClient.put(
-        `/proker_v3/aktivitas/${actToReject.UUID}/status`,
-        fd,
-      );
-      addToast(
-        "success",
-        `Aktivitas "${actToReject.Aktivitas}" berhasil ditolak`,
-      );
+      if (isEditingRejectNote) {
+        await apiClient.put(
+          `/proker_v3/aktivitas/${actToReject.UUID}/catatan_evaluator`,
+          fd,
+        );
+        addToast(
+          "success",
+          `Catatan penolakan "${actToReject.Aktivitas}" berhasil diperbarui`,
+        );
+      } else {
+        fd.append("status", "ditolak");
+        fd.append("role", rejectRole || curRole);
+        await apiClient.put(
+          `/proker_v3/aktivitas/${actToReject.UUID}/status`,
+          fd,
+        );
+        addToast(
+          "success",
+          `Aktivitas "${actToReject.Aktivitas}" berhasil ditolak`,
+        );
+      }
       setSingleRejectModalOpen(false);
       setActToReject(null);
       setRejectRole("");
       setSingleRejectReason("");
+      setIsEditingRejectNote(false);
       await fetchData();
     } catch (err) {
       const msg =
         err?.response?.data?.error ||
         err?.response?.data?.message ||
         err?.message ||
-        "Gagal menolak aktivitas";
+        (isEditingRejectNote
+          ? "Gagal memperbarui catatan penolakan"
+          : "Gagal menolak aktivitas");
       setRowErrors((prev) => ({ ...prev, [actToReject.UUID]: msg }));
       addToast("error", msg);
     } finally {
@@ -2714,6 +2740,7 @@ export default function ProkerV3AktivitasPage() {
     note,
     isApplicable = true,
     actStatusStr = "",
+    onEditNote = null,
   ) => {
     if (!isApplicable) {
       return (
@@ -2783,18 +2810,43 @@ export default function ProkerV3AktivitasPage() {
           subText={bottomSub}
           delay={0.05}
         />
-        {(s === "ditolak" || s === "revisi") && note && (
-          <span
-            className={`text-[9.5px] italic px-1.5 py-0.5 rounded border ${
-              s === "ditolak"
-                ? "text-rose-700 bg-rose-50 border-rose-200"
-                : "text-amber-700 bg-amber-50 border-amber-200"
-            }`}
-            title={`Catatan ${roleCode}: ${note}`}
-          >
-            "{note}"
-          </span>
-        )}
+        {(s === "ditolak" || s === "revisi") &&
+          (note || typeof onEditNote === "function") && (
+            <div
+              className={`inline-flex items-start gap-1.5 text-[9.5px] italic px-1.5 py-0.5 rounded border ${
+                s === "ditolak"
+                  ? "text-rose-700 bg-rose-50 border-rose-200"
+                  : "text-amber-700 bg-amber-50 border-amber-200"
+              }`}
+              title={
+                note
+                  ? `Catatan ${roleCode}: ${note}`
+                  : `Edit catatan ${roleCode}`
+              }
+            >
+              <span className="break-words whitespace-pre-line">
+                {note ? `"${note}"` : "Belum ada catatan"}
+              </span>
+              {typeof onEditNote === "function" && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditNote();
+                  }}
+                  className={`shrink-0 p-0.5 rounded transition cursor-pointer ${
+                    s === "ditolak"
+                      ? "text-rose-600 hover:text-rose-800 hover:bg-rose-100"
+                      : "text-amber-600 hover:text-amber-800 hover:bg-amber-100"
+                  }`}
+                  title="Edit catatan penolakan"
+                  aria-label="Edit catatan penolakan"
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
       </div>
     );
   };
@@ -3952,12 +4004,23 @@ export default function ProkerV3AktivitasPage() {
                                 act.CatatanVerifikator ||
                                 act.catatan_verifikator ||
                                 act.CatatanPenolakan;
+                              const canEditEvalNote =
+                                !isAdmin &&
+                                isEvaluator &&
+                                !(act.IsBatal || act.is_batal);
                               return renderTableRubberStamp(
                                 curSt,
                                 "EVALUATOR",
                                 note,
                                 true,
                                 actStatusStr,
+                                canEditEvalNote
+                                  ? () =>
+                                      handleOpenEditEvaluatorNoteModal(
+                                        act,
+                                        note,
+                                      )
+                                  : null,
                               );
                             })()}
                           </td>
@@ -5664,7 +5727,9 @@ export default function ProkerV3AktivitasPage() {
                         <AlertCircle className="w-5 h-5 text-rose-600" />
                       </div>
                       <Dialog.Title className="text-sm sm:text-base font-bold text-gray-900">
-                        Alasan Penolakan Aktivitas{" "}
+                        {isEditingRejectNote
+                          ? "Edit Catatan Penolakan Aktivitas"
+                          : "Alasan Penolakan Aktivitas"}{" "}
                         {rejectRole ? `(${rejectRole.toUpperCase()})` : ""}
                       </Dialog.Title>
                     </div>
@@ -5709,8 +5774,9 @@ export default function ProkerV3AktivitasPage() {
                         autoFocus
                       />
                       <p className="text-[11px] text-gray-400 mt-1">
-                        Catatan ini akan ditampilkan pada kolom status aktivitas
-                        sebagai bahan revisi.
+                        {isEditingRejectNote
+                          ? "Perubahan catatan ini tidak mengubah status verifikasi aktivitas."
+                          : "Catatan ini akan ditampilkan pada kolom status aktivitas sebagai bahan revisi."}
                       </p>
                     </div>
                   </div>
@@ -5731,11 +5797,17 @@ export default function ProkerV3AktivitasPage() {
                       }
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-sm transition cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      {isEditingRejectNote ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <X className="w-3.5 h-3.5" />
+                      )}
                       <span>
                         {isSubmittingSingleReject
                           ? "Menyimpan..."
-                          : "Tolak Aktivitas"}
+                          : isEditingRejectNote
+                            ? "Simpan Catatan"
+                            : "Tolak Aktivitas"}
                       </span>
                     </button>
                   </div>
