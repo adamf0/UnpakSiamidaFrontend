@@ -3332,7 +3332,7 @@ export default function ProkerV3Page() {
                     <span className="font-bold text-rose-700 text-[9px] uppercase tracking-wider">
                       Catatan UPM:
                     </span>
-                    <span className="italic line-clamp-3 break-words">
+                    <span className="italic break-words">
                       "{catatanVerif}"
                     </span>
                   </div>
