@@ -4184,7 +4184,7 @@ export default function DashboardIkuAnggaranChartCard({
                         </strong>
                         <span className="text-emerald-800">
                           {selectedKegiatanDetail?.capaian ||
-                            "Kegiatan sedang berjalan sesuai timeline."}
+                            ""}
                         </span>
                       </div>
 
@@ -4194,7 +4194,7 @@ export default function DashboardIkuAnggaranChartCard({
                           Akar Kendala / Masalah:
                         </strong>
                         <span className="text-rose-800">
-                          {selectedKegiatanDetail?.masalah || "-"}
+                          {selectedKegiatanDetail?.masalah || ""}
                         </span>
                       </div>
 
