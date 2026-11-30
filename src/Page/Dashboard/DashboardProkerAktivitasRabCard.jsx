@@ -595,7 +595,7 @@ export default function DashboardProkerAktivitasRabCard({ currentYear }) {
                           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                             {proker.nama_fakultas_unit || "Unit"}
                           </span>
-                          {getStatusBadge(proker.status_anggaran || proker.status, proker.is_batal)}
+                          {getStatusBadge(proker.status, proker.is_batal)}
                         </div>
 
                         <h3 className="text-sm sm:text-base font-bold text-gray-900 leading-snug">
@@ -715,7 +715,7 @@ export default function DashboardProkerAktivitasRabCard({ currentYear }) {
                                     <span className="text-xs sm:text-sm font-bold text-gray-900">
                                       {akt.aktivitas}
                                     </span>
-                                    {getStatusBadge(akt.status_anggaran || akt.status, akt.is_batal)}
+                                    {getStatusBadge(akt.status, akt.is_batal)}
                                     {getPencairanBadge(akt.status_pencairan, akt.pencairan)}
                                   </div>
                                   <div className="text-[11px] text-gray-500 mt-1 flex items-center gap-3">

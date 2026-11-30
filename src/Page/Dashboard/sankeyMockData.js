@@ -16,6 +16,7 @@
 import { V_FAKULTAS_UNIT_ROWS, MOCK_ALIASES } from "./vFakultasUnitData.js";
 import {
   STATIC_KODE_FAKULTAS_BY_ID,
+  FAKULTAS_KODE_TO_BOUNDARY_ID,
   filterUnitsForAccessScope,
   getUnitUuid,
   getUnitRawId,
@@ -1885,7 +1886,7 @@ export function transformMonitoringToSankeyData({
   fakultasUnits = [],
   selectedYear = "2027",
 } = {}) {
-  // 1. Root & Child IKUs dari master_iku riil database
+  // 1. Root & Child IKUs dari master_iku riil database (hanya dipakai jika ada mapping indikator_renstra_iku)
   let rootIkus = [];
   let childIkus = [];
 
@@ -1895,7 +1896,7 @@ export function transformMonitoringToSankeyData({
 
     rootIkus = rootRows.map((r, idx) => ({
       id: `root-iku-${r.id}`,
-      dbId: r.id,
+      dbId: Number(r.id),
       kode: r.iku || `IKU ${r.id}`,
       nama: r.kategori || r.full_kategori || r.iku,
       pagu: 0,
@@ -1907,17 +1908,17 @@ export function transformMonitoringToSankeyData({
       indikatorIds: [],
     }));
 
-    const rootMap = new Map(rootIkus.map((r) => [r.dbId, r]));
+    const rootMapInit = new Map(rootIkus.map((r) => [r.dbId, r]));
 
     childIkus = childRows.map((c, idx) => {
-      const rootParent = rootMap.get(Number(c.id_sub));
+      const rootParent = rootMapInit.get(Number(c.id_sub));
       const rootId = rootParent ? rootParent.id : `root-iku-${c.id_sub}`;
       if (rootParent) {
         rootParent.childIds.push(`child-iku-${c.id}`);
       }
       return {
         id: `child-iku-${c.id}`,
-        dbId: c.id,
+        dbId: Number(c.id),
         rootId,
         kode: c.iku || `Sub IKU ${c.id}`,
         nama: c.kategori || c.full_kategori || c.iku,
@@ -1929,68 +1930,65 @@ export function transformMonitoringToSankeyData({
         indikatorIds: [],
       };
     });
-  } else {
-    rootIkus = SANKEY_DATA.rootIkus.map((r) => ({ ...r, pagu: 0, serapan: 0, sisa: 0, persenSerapan: 0 }));
-    childIkus = SANKEY_DATA.childIkus.map((c) => ({ ...c, pagu: 0, serapan: 0, sisa: 0 }));
   }
+
+  const rootByDbId = new Map(rootIkus.map((r) => [Number(r.dbId), r]));
+  const rootById = new Map(rootIkus.map((r) => [r.id, r]));
+  const childByDbId = new Map(childIkus.map((c) => [Number(c.dbId), c]));
 
   // 2. Boundaries dari v_fakultas_unit riil database
   const unitList = Array.isArray(fakultasUnits) && fakultasUnits.length > 0 ? fakultasUnits : V_FAKULTAS_UNIT_ROWS;
-  const faculties = unitList.filter((u) => (u.type || u.Type) === "fakultas");
-  const prodis = unitList.filter((u) => (u.type || u.Type) === "prodi");
-  const univUnits = unitList.filter((u) => (u.type || u.Type) === "unit");
+  const faculties = unitList.filter((u) => getUnitType(u) === "fakultas");
+  const prodis = unitList.filter((u) => getUnitType(u) === "prodi");
+  const univUnits = unitList.filter((u) => getUnitType(u) === "unit");
 
   const boundaries = [];
   const boundaryLookup = new Map();
+  const jenjangOrder = ["d3", "d4", "s1", "profesi", "s2", "s3", "lainnya"];
+
+  const registerLookupKeys = (keys, entry) => {
+    keys.forEach((k) => {
+      const str = String(k ?? "").trim();
+      if (!str || str === "undefined" || str === "null") return;
+      if (!boundaryLookup.has(str)) {
+        boundaryLookup.set(str, entry);
+      }
+    });
+  };
 
   faculties.forEach((f, idx) => {
-    const fId = f.id || f.ID;
-    const fKode =
-      f.kode_fakultas ||
-      f.KodeFakultas ||
-      (typeof getUnitKodeFakultas === "function" ? getUnitKodeFakultas(f) : "") ||
-      String(fId);
-    const fUuid = f.uuid || f.UUID || `fak-${fId}`;
-    const fNama =
-      f.nama ||
-      f.label ||
-      f.pureName ||
-      f.nama_fak_prod_unit ||
-      f.NamaFakProdUnit ||
-      f.Nama;
-    const boundId = `fak-${fKode}`;
+    const fRawId = getUnitRawId(f);
+    const fUuid = getUnitUuid(f) || `fak-${fRawId || f.id || idx + 1}`;
+    const fKode = getUnitKodeFakultas(f) || String(fRawId || f.id || idx + 1);
+    const fNama = getUnitName(f) || "Fakultas";
+    const boundId = FAKULTAS_KODE_TO_BOUNDARY_ID[fKode] || `fak-${fKode}`;
 
     const relatedProdis = prodis.filter((p) => {
-      const pKodeFak =
-        p.kode_fakultas ||
-        p.KodeFakultas ||
-        (typeof getUnitKodeFakultas === "function"
-          ? getUnitKodeFakultas(p)
-          : "");
-      return (
-        pKodeFak === fKode ||
-        (f.kode_fakultas && pKodeFak === f.kode_fakultas) ||
-        String(p.fakultasId || p.FakultasId || "") === String(fId)
-      );
+      const pKodeFak = getUnitKodeFakultas(p);
+      if (fKode && pKodeFak) return pKodeFak === fKode;
+      const pFakName = getUnitFakultasName(p).toLowerCase();
+      return Boolean(pFakName && pFakName === fNama.toLowerCase());
     });
+
     const jenjangMap = new Map();
     relatedProdis.forEach((p) => {
-      const j = (p.jenjang || p.Jenjang || "lainnya").toLowerCase();
+      const j = (getUnitJenjang(p) || "lainnya").toLowerCase();
       if (!jenjangMap.has(j)) jenjangMap.set(j, []);
-      const prodiId = `prodi-${p.id || p.ID}`;
+      const pRawId = getUnitRawId(p);
+      const pUuid = getUnitUuid(p);
+      const prodiId = `prodi-${pRawId || pUuid || p.id}`;
+      const baseName = getUnitName(p) || "Program Studi";
+      const jUpper = j && j !== "lainnya" ? j.toUpperCase() : "";
       const pNama =
-        p.nama ||
-        p.label ||
-        p.pureName ||
-        p.nama_fak_prod_unit ||
-        p.NamaFakProdUnit ||
-        p.Nama ||
-        (typeof getUnitName === "function" ? getUnitName(p) : "") ||
-        "Program Studi";
+        jUpper && !baseName.toUpperCase().includes(`(${jUpper})`)
+          ? `${baseName} (${jUpper})`
+          : baseName;
+
       jenjangMap.get(j).push({
         id: prodiId,
-        dbId: p.id || p.ID,
-        uuid: p.uuid || p.UUID,
+        rawId: pRawId,
+        dbId: pRawId ? Number(pRawId) : null,
+        uuid: pUuid,
         nama: pNama,
         jenjang: j,
         kaprodi: p.pimpinan || p.Pimpinan || "-",
@@ -1999,20 +1997,46 @@ export function transformMonitoringToSankeyData({
         sisa: 0,
         prokerIds: [],
       });
-      boundaryLookup.set(`prodi-${p.id || p.ID}`, { boundId, prodiId });
-      if (p.uuid) boundaryLookup.set(p.uuid, { boundId, prodiId });
-      boundaryLookup.set(String(p.id || p.ID), { boundId, prodiId });
+
+      const prodiEntry = {
+        boundId,
+        boundaryUuid: fUuid,
+        boundaryRawId: fRawId,
+        boundaryNama: fNama,
+        prodiId,
+        prodiUuid: pUuid,
+        prodiRawId: pRawId,
+        prodiNama: pNama,
+      };
+      registerLookupKeys(
+        [
+          prodiId,
+          pRawId,
+          pUuid,
+          pUuid.toLowerCase(),
+          p.id,
+          pNama.toLowerCase(),
+        ],
+        prodiEntry,
+      );
     });
 
-    const jenjangList = Array.from(jenjangMap.entries()).map(([jenjang, list]) => ({
-      jenjang,
-      namaJenjang: jenjang.toUpperCase(),
-      prodis: list,
-    }));
+    const jenjangList = Array.from(jenjangMap.entries())
+      .sort((a, b) => {
+        const ia = jenjangOrder.indexOf(a[0]);
+        const ib = jenjangOrder.indexOf(b[0]);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      })
+      .map(([jenjang, list]) => ({
+        jenjang,
+        namaJenjang: jenjang.toUpperCase(),
+        prodis: list.sort((a, b) => a.nama.localeCompare(b.nama, "id")),
+      }));
 
     const boundObj = {
       id: boundId,
-      dbId: fId,
+      rawId: fRawId,
+      dbId: fRawId ? Number(fRawId) : null,
       uuid: fUuid,
       kode: fKode,
       nama: fNama,
@@ -2033,27 +2057,47 @@ export function transformMonitoringToSankeyData({
         serapan: 0,
         sisa: 0,
         proker: null,
+        prokers: [],
       },
       prokerIds: [],
     };
 
     boundaries.push(boundObj);
-    boundaryLookup.set(boundId, { boundId, prodiId: null });
-    boundaryLookup.set(fKode, { boundId, prodiId: null });
-    boundaryLookup.set(String(fId), { boundId, prodiId: null });
-    if (fUuid) boundaryLookup.set(fUuid, { boundId, prodiId: null });
-    boundaryLookup.set((fNama || "").toLowerCase().trim(), { boundId, prodiId: null });
+    const fakEntry = {
+      boundId,
+      boundaryUuid: fUuid,
+      boundaryRawId: fRawId,
+      boundaryNama: fNama,
+      prodiId: null,
+      prodiUuid: null,
+      prodiRawId: null,
+      prodiNama: null,
+    };
+    registerLookupKeys(
+      [
+        boundId,
+        `fak-${fKode}`,
+        fKode,
+        fRawId,
+        fUuid,
+        fUuid.toLowerCase(),
+        f.id,
+        fNama.toLowerCase(),
+      ],
+      fakEntry,
+    );
   });
 
   univUnits.forEach((u, idx) => {
-    const uId = u.id || u.ID;
-    const uUuid = u.uuid || u.UUID || `unit-${uId}`;
-    const uNama = u.nama_fak_prod_unit || u.NamaFakProdUnit || u.nama;
-    const boundId = `unit-${(uNama || "").toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+    const uRawId = getUnitRawId(u);
+    const uUuid = getUnitUuid(u) || `unit-${uRawId || u.id || idx + 1}`;
+    const uNama = getUnitName(u) || "Unit Kerja";
+    const boundId = `unit-${uRawId || (uNama || "").toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
 
     const boundObj = {
       id: boundId,
-      dbId: uId,
+      rawId: uRawId,
+      dbId: uRawId ? Number(uRawId) : null,
       uuid: uUuid,
       kode: "Unit Pusat",
       nama: uNama,
@@ -2070,10 +2114,27 @@ export function transformMonitoringToSankeyData({
     };
 
     boundaries.push(boundObj);
-    boundaryLookup.set(boundId, { boundId, prodiId: null });
-    boundaryLookup.set(String(uId), { boundId, prodiId: null });
-    if (uUuid) boundaryLookup.set(uUuid, { boundId, prodiId: null });
-    boundaryLookup.set((uNama || "").toLowerCase().trim(), { boundId, prodiId: null });
+    const unitEntry = {
+      boundId,
+      boundaryUuid: uUuid,
+      boundaryRawId: uRawId,
+      boundaryNama: uNama,
+      prodiId: null,
+      prodiUuid: null,
+      prodiRawId: null,
+      prodiNama: null,
+    };
+    registerLookupKeys(
+      [
+        boundId,
+        uRawId,
+        uUuid,
+        uUuid.toLowerCase(),
+        u.id,
+        uNama.toLowerCase(),
+      ],
+      unitEntry,
+    );
   });
 
   // 3. Prokers, Aktivitas & Kegiatans dari database riil
@@ -2083,54 +2144,154 @@ export function transformMonitoringToSankeyData({
   const indikatorsMap = new Map();
 
   (monitoringData || []).forEach((p, pIdx) => {
-    let resolvedBoundId = null;
-    let resolvedProdiId = null;
+    let resolved = null;
 
-    if (p.id_fakultas_unit) {
-      const match = boundaryLookup.get(String(p.id_fakultas_unit));
-      if (match) {
-        resolvedBoundId = match.boundId;
-        resolvedProdiId = match.prodiId;
+    if (p.id_fakultas_unit != null) {
+      resolved = boundaryLookup.get(String(p.id_fakultas_unit));
+    }
+    if (!resolved && p.uuid_fakultas_unit) {
+      resolved =
+        boundaryLookup.get(String(p.uuid_fakultas_unit)) ||
+        boundaryLookup.get(String(p.uuid_fakultas_unit).toLowerCase());
+    }
+    if (!resolved && p.nama_fakultas_unit) {
+      resolved = boundaryLookup.get(String(p.nama_fakultas_unit).toLowerCase().trim());
+    }
+    if (!resolved && p.kode_fakultas) {
+      resolved = boundaryLookup.get(String(p.kode_fakultas).trim());
+    }
+    if (!resolved && p.fakultas) {
+      resolved = boundaryLookup.get(String(p.fakultas).toLowerCase().trim());
+    }
+
+    // Jika prodi tidak ada di daftar aktif /fakultasunits tapi kode fakultas cocok, tetap attach ke fakultasnya
+    if (
+      resolved &&
+      !resolved.prodiId &&
+      String(p.type_fakultas_unit || "").toLowerCase() === "prodi" &&
+      p.id_fakultas_unit != null
+    ) {
+      const parentBound = boundaries.find((b) => b.id === resolved.boundId);
+      if (parentBound && parentBound.type === "fakultas") {
+        const dynProdiId = `prodi-${p.id_fakultas_unit}`;
+        const j = String(p.jenjang || "lainnya").toLowerCase();
+        const pNama = String(p.nama_fakultas_unit || "Program Studi").trim();
+        let jObj = (parentBound.jenjangList || []).find((x) => x.jenjang === j);
+        if (!jObj) {
+          jObj = { jenjang: j, namaJenjang: j.toUpperCase(), prodis: [] };
+          parentBound.jenjangList.push(jObj);
+        }
+        if (!jObj.prodis.some((pr) => pr.id === dynProdiId)) {
+          jObj.prodis.push({
+            id: dynProdiId,
+            rawId: String(p.id_fakultas_unit),
+            dbId: Number(p.id_fakultas_unit),
+            uuid: p.uuid_fakultas_unit || "",
+            nama: pNama,
+            jenjang: j,
+            kaprodi: "-",
+            pagu: 0,
+            serapan: 0,
+            sisa: 0,
+            prokerIds: [],
+          });
+        }
+        resolved = {
+          ...resolved,
+          prodiId: dynProdiId,
+          prodiUuid: p.uuid_fakultas_unit || "",
+          prodiRawId: String(p.id_fakultas_unit),
+          prodiNama: pNama,
+        };
+        boundaryLookup.set(String(p.id_fakultas_unit), resolved);
       }
     }
-    if (!resolvedBoundId && p.nama_fakultas_unit) {
-      const match = boundaryLookup.get(p.nama_fakultas_unit.toLowerCase().trim());
-      if (match) {
-        resolvedBoundId = match.boundId;
-        resolvedProdiId = match.prodiId;
+
+    // Fallback terakhir: buat entri boundary sendiri (jangan pernah lempar ke fakultas lain seperti HUKUM)
+    if (!resolved) {
+      const fbId = `unit-unknown-${p.id_fakultas_unit || pIdx + 1}`;
+      const fbNama = p.nama_fakultas_unit || `Unit #${p.id_fakultas_unit || pIdx + 1}`;
+      if (!boundaries.some((b) => b.id === fbId)) {
+        boundaries.push({
+          id: fbId,
+          rawId: p.id_fakultas_unit ? String(p.id_fakultas_unit) : null,
+          dbId: p.id_fakultas_unit ? Number(p.id_fakultas_unit) : null,
+          uuid: p.uuid_fakultas_unit || fbId,
+          kode: "Unit Pusat",
+          nama: fbNama,
+          namaSingkat: fbNama,
+          type: "unit",
+          kepala: "-",
+          pagu: 0,
+          serapan: 0,
+          sisa: 0,
+          persenSerapan: 0,
+          color: "#6366f1",
+          jenjangList: [],
+          prokerIds: [],
+        });
       }
-    }
-    if (!resolvedBoundId) {
-      resolvedBoundId = boundaries[0]?.id || "unit-bpsi";
+      resolved = {
+        boundId: fbId,
+        boundaryUuid: p.uuid_fakultas_unit || fbId,
+        boundaryRawId: p.id_fakultas_unit ? String(p.id_fakultas_unit) : null,
+        boundaryNama: fbNama,
+        prodiId: null,
+        prodiUuid: null,
+        prodiRawId: null,
+        prodiNama: null,
+      };
     }
 
-    const indRawId = p.id_indikator || p.id || (pIdx + 1);
+    const resolvedBoundId = resolved.boundId;
+    const resolvedProdiId = resolved.prodiId;
+
+    // Pemetaan Indikator -> IKU hanya dari data riil tabel indikator_renstra_iku (p.iku_ids)
+    const indRawId = p.id_indikator || p.id || pIdx + 1;
     const indKey = `ind-${indRawId}`;
-    if (!indikatorsMap.has(indKey)) {
-      const assignedRoot = rootIkus[pIdx % Math.max(rootIkus.length, 1)] || rootIkus[0];
-      const assignedChild = childIkus.find((c) => c.rootId === assignedRoot?.id) || null;
+    const rawIkuIds = Array.isArray(p.iku_ids)
+      ? p.iku_ids.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0)
+      : [];
 
+    if (!indikatorsMap.has(indKey)) {
+      const mappedRootIds = [];
+      const mappedChildIds = [];
+      rawIkuIds.forEach((dbIkuId) => {
+        const rootMatch = rootByDbId.get(dbIkuId);
+        if (rootMatch) {
+          if (!mappedRootIds.includes(rootMatch.id)) mappedRootIds.push(rootMatch.id);
+          if (!rootMatch.indikatorIds.includes(indKey)) rootMatch.indikatorIds.push(indKey);
+          return;
+        }
+        const childMatch = childByDbId.get(dbIkuId);
+        if (childMatch) {
+          if (!mappedChildIds.includes(childMatch.id)) mappedChildIds.push(childMatch.id);
+          if (!childMatch.indikatorIds.includes(indKey)) childMatch.indikatorIds.push(indKey);
+          if (childMatch.rootId) {
+            if (!mappedRootIds.includes(childMatch.rootId)) mappedRootIds.push(childMatch.rootId);
+            const parentRoot = rootById.get(childMatch.rootId);
+            if (parentRoot && !parentRoot.indikatorIds.includes(indKey)) {
+              parentRoot.indikatorIds.push(indKey);
+            }
+          }
+        }
+      });
+
+      const primaryRoot = mappedRootIds.length > 0 ? rootById.get(mappedRootIds[0]) : null;
       indikatorsMap.set(indKey, {
         id: indKey,
         dbId: indRawId,
         kode: `IND ${String(indRawId).padStart(2, "0")}`,
         nama: p.indikator_kinerja || p.nama_program || "Indikator Renstra",
-        standar: "Standar Penjaminan Mutu Renstra",
+        standar: p.standar_nama || "Standar Penjaminan Mutu Renstra",
         pagu: 0,
         serapan: 0,
         sisa: 0,
-        rootIkuIds: assignedRoot ? [assignedRoot.id] : [],
-        childIkuIds: assignedChild ? [assignedChild.id] : [],
+        rootIkuIds: mappedRootIds,
+        childIkuIds: mappedChildIds,
         boundaryIds: [],
-        color: assignedRoot?.color || "#6366f1",
+        color: primaryRoot?.color || "#6366f1",
       });
-
-      if (assignedRoot && !assignedRoot.indikatorIds.includes(indKey)) {
-        assignedRoot.indikatorIds.push(indKey);
-      }
-      if (assignedChild && !assignedChild.indikatorIds.includes(indKey)) {
-        assignedChild.indikatorIds.push(indKey);
-      }
     }
 
     const indObj = indikatorsMap.get(indKey);
@@ -2193,6 +2354,10 @@ export function transformMonitoringToSankeyData({
         !isNaN(Number(a.pencairan))
           ? Number(a.pencairan)
           : 0;
+
+      const mappedPrimaryIkuId = indObj.rootIkuIds[0] || null;
+      const mappedAllIkuIds = [...indObj.rootIkuIds];
+      const mappedPrimarySubIkuId = indObj.childIkuIds[0] || null;
 
       if (rabs.length > 0) {
         const totalRab = rabs.reduce(
@@ -2268,9 +2433,16 @@ export function transformMonitoringToSankeyData({
             aktivitasId: aktId,
             prokerId,
             boundaryId: resolvedBoundId,
+            boundaryUuid: resolved.boundaryUuid,
+            boundaryRawId: resolved.boundaryRawId,
+            boundaryNama: resolved.boundaryNama,
             prodiId: resolvedProdiId,
-            ikuId: indObj.rootIkuIds[0] || rootIkus[0]?.id,
-            subIkuId: indObj.childIkuIds[0] || null,
+            prodiUuid: resolved.prodiUuid,
+            prodiRawId: resolved.prodiRawId,
+            prodiNama: resolved.prodiNama,
+            ikuId: mappedPrimaryIkuId,
+            ikuIds: mappedAllIkuIds,
+            subIkuId: mappedPrimarySubIkuId,
             indikatorId: indKey,
             nama: kegName,
             namaKegiatan: kegName,
@@ -2346,9 +2518,16 @@ export function transformMonitoringToSankeyData({
           aktivitasId: aktId,
           prokerId,
           boundaryId: resolvedBoundId,
+          boundaryUuid: resolved.boundaryUuid,
+          boundaryRawId: resolved.boundaryRawId,
+          boundaryNama: resolved.boundaryNama,
           prodiId: resolvedProdiId,
-          ikuId: indObj.rootIkuIds[0] || rootIkus[0]?.id,
-          subIkuId: indObj.childIkuIds[0] || null,
+          prodiUuid: resolved.prodiUuid,
+          prodiRawId: resolved.prodiRawId,
+          prodiNama: resolved.prodiNama,
+          ikuId: mappedPrimaryIkuId,
+          ikuIds: mappedAllIkuIds,
+          subIkuId: mappedPrimarySubIkuId,
           indikatorId: indKey,
           nama: kegName,
           namaKegiatan: kegName,
@@ -2420,30 +2599,62 @@ export function transformMonitoringToSankeyData({
     };
   });
 
-  // Agregasi nilai ke Root & Child IKUs
+  // Hanya tampilkan Root & Child IKU yang benar-benar terpetakan lewat indikator_renstra_iku
+  const mappedRootIkus = [];
   rootIkus.forEach((r) => {
-    const rel = kegiatans.filter((k) => k.ikuId === r.id);
+    const rel = kegiatans.filter(
+      (k) => k.ikuId === r.id || (Array.isArray(k.ikuIds) && k.ikuIds.includes(r.id)),
+    );
+    if (rel.length === 0) return;
     r.pagu = rel.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
     r.serapan = rel.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
     r.sisa = Math.max(r.pagu - r.serapan, 0);
     r.persenSerapan = r.pagu > 0 ? Number(((r.serapan / r.pagu) * 100).toFixed(1)) : 0;
+    mappedRootIkus.push(r);
   });
 
+  const mappedChildIkus = [];
   childIkus.forEach((c) => {
     const rel = kegiatans.filter((k) => k.subIkuId === c.id);
+    if (rel.length === 0) return;
     c.pagu = rel.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
     c.serapan = rel.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
     c.sisa = Math.max(c.pagu - c.serapan, 0);
     c.persenSerapan = c.pagu > 0 ? Number(((c.serapan / c.pagu) * 100).toFixed(1)) : 0;
+    mappedChildIkus.push(c);
   });
 
-  // Agregasi nilai ke Boundaries
+  // Agregasi nilai ke Boundaries, Dekanat/Unit Fakultas, dan setiap Prodi di dalam jenjangList
   boundaries.forEach((b) => {
     const rel = kegiatans.filter((k) => k.boundaryId === b.id);
     b.pagu = rel.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
     b.serapan = rel.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
     b.sisa = Math.max(b.pagu - b.serapan, 0);
     b.persenSerapan = b.pagu > 0 ? Number(((b.serapan / b.pagu) * 100).toFixed(1)) : 0;
+
+    if (b.type === "fakultas") {
+      const fakOwnKegs = rel.filter((k) => !k.prodiId);
+      const fakOwnProkers = prokers.filter((pr) => pr.boundaryId === b.id && !pr.prodiId);
+      if (b.unitFakultas) {
+        b.unitFakultas.pagu = fakOwnKegs.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
+        b.unitFakultas.serapan = fakOwnKegs.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
+        b.unitFakultas.sisa = Math.max(b.unitFakultas.pagu - b.unitFakultas.serapan, 0);
+        b.unitFakultas.prokers = fakOwnProkers;
+        b.unitFakultas.proker = fakOwnProkers[0] || null;
+      }
+
+      (b.jenjangList || []).forEach((j) => {
+        (j.prodis || []).forEach((pr) => {
+          const pKegs = rel.filter((k) => k.prodiId === pr.id);
+          pr.pagu = pKegs.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
+          pr.serapan = pKegs.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
+          pr.sisa = Math.max(pr.pagu - pr.serapan, 0);
+          pr.prokerIds = prokers
+            .filter((pk) => pk.prodiId === pr.id)
+            .map((pk) => pk.id);
+        });
+      });
+    }
   });
 
   // Dana Utama Universitas
@@ -2453,6 +2664,7 @@ export function transformMonitoringToSankeyData({
   const persenSerapan = totalDana > 0 ? Number(((totalSerapan / totalDana) * 100).toFixed(1)) : 0;
 
   return {
+    isLiveData: true,
     danaUtama: {
       id: "node-dana-utama",
       judul: "Total Dana Universitas",
@@ -2463,8 +2675,8 @@ export function transformMonitoringToSankeyData({
       persenSerapan,
       color: "#6366f1",
     },
-    rootIkus,
-    childIkus,
+    rootIkus: mappedRootIkus,
+    childIkus: mappedChildIkus,
     indikators,
     boundaries,
     prokers,
@@ -2479,12 +2691,18 @@ export function buildScopedSankeyData(accessScope, rawDataset = SANKEY_DATA) {
     return currentDataset;
   }
 
-  const targetBoundaryId = accessScope.boundaryId;
+  const matchedBoundary = (currentDataset.boundaries || []).find(
+    (b) =>
+      (accessScope.boundaryId && b.id === accessScope.boundaryId) ||
+      (accessScope.facultyKode && String(b.kode) === String(accessScope.facultyKode)),
+  );
+  const targetBoundaryId = matchedBoundary?.id || accessScope.boundaryId;
   const facultyLabel = accessScope.facultyName || "Fakultas";
 
   if (!targetBoundaryId) {
     return {
       ...currentDataset,
+      isLiveData: Boolean(currentDataset.isLiveData),
       danaUtama: {
         id: "node-dana-utama",
         judul: `Total Dana ${facultyLabel}`,
@@ -2576,13 +2794,23 @@ export function buildScopedSankeyData(accessScope, rawDataset = SANKEY_DATA) {
       };
     });
 
-  const activeRootIds = new Set(
-    kegiatans.map((k) => k.ikuId).filter(Boolean),
-  );
+  const activeRootIds = new Set();
+  kegiatans.forEach((k) => {
+    if (k.ikuId) activeRootIds.add(k.ikuId);
+    if (Array.isArray(k.ikuIds)) {
+      k.ikuIds.forEach((rid) => {
+        if (rid) activeRootIds.add(rid);
+      });
+    }
+  });
   const rootIkus = (currentDataset.rootIkus || [])
     .filter((r) => activeRootIds.has(r.id))
     .map((r) => {
-      const rel = kegiatans.filter((k) => k.ikuId === r.id);
+      const rel = kegiatans.filter(
+        (k) =>
+          k.ikuId === r.id ||
+          (Array.isArray(k.ikuIds) && k.ikuIds.includes(r.id)),
+      );
       const pagu = rel.reduce((s, k) => s + (Number(k.anggaran) || 0), 0);
       const serapan = rel.reduce((s, k) => s + (Number(k.realisasi) || 0), 0);
       return {
@@ -2600,6 +2828,7 @@ export function buildScopedSankeyData(accessScope, rawDataset = SANKEY_DATA) {
     });
 
   return {
+    isLiveData: Boolean(currentDataset.isLiveData),
     danaUtama: {
       id: "node-dana-utama",
       judul: `Total Dana ${boundaries[0]?.nama || facultyLabel}`,
@@ -2629,16 +2858,17 @@ export function calculateSankeySummary(year = "2026", dataset = SANKEY_DATA) {
     boundaries = [],
   } = safeDataset;
   const yNum = Number(year) || 2026;
-  const factor =
-    yNum === 2027
+  const factor = safeDataset.isLiveData
+    ? 1.0
+    : yNum === 2027
       ? 1.2
       : yNum === 2025
-      ? 0.88
-      : yNum === 2024
-      ? 0.78
-      : yNum === 2023
-      ? 0.65
-      : 1.0;
+        ? 0.88
+        : yNum === 2024
+          ? 0.78
+          : yNum === 2023
+            ? 0.65
+            : 1.0;
 
   const baseDana = Number(danaUtama?.totalDana) || 0;
   const baseSerapan = Number(danaUtama?.totalSerapan) || 0;
@@ -2731,48 +2961,55 @@ export function getCorrelationMatrix(level = "iku", dataset = SANKEY_DATA) {
   };
 
   if (level === "iku") {
-    return rootIkus.map((iku) => {
-      const relatedKegiatans = kegiatans.filter((k) => k.ikuId === iku.id);
-      const totalKeg = relatedKegiatans.length;
-      const doneKeg = relatedKegiatans.filter(
-        (k) => k.status === "Terlaksana",
-      ).length;
-      const pendingKeg = relatedKegiatans.filter(
-        (k) => k.status === "Belum Terlaksana",
-      ).length;
-      const draftKeg = relatedKegiatans.filter((k) => k.status === "Draf").length;
-      const totalPagu = relatedKegiatans.reduce((acc, k) => acc + k.anggaran, 0);
-      const totalSerap = relatedKegiatans.reduce(
-        (acc, k) => acc + k.realisasi,
-        0,
-      );
-      const persenSerap =
-        totalPagu > 0 ? Number(((totalSerap / totalPagu) * 100).toFixed(1)) : 0;
-      const persenKerja =
-        totalKeg > 0 ? Number(((doneKeg / totalKeg) * 100).toFixed(1)) : 0;
+    return rootIkus
+      .map((iku) => {
+        const relatedKegiatans = kegiatans.filter(
+          (k) =>
+            k.ikuId === iku.id ||
+            (Array.isArray(k.ikuIds) && k.ikuIds.includes(iku.id)),
+        );
+        const totalKeg = relatedKegiatans.length;
+        if (totalKeg === 0) return null;
+        const doneKeg = relatedKegiatans.filter(
+          (k) => k.status === "Terlaksana",
+        ).length;
+        const pendingKeg = relatedKegiatans.filter(
+          (k) => k.status === "Belum Terlaksana",
+        ).length;
+        const draftKeg = relatedKegiatans.filter((k) => k.status === "Draf").length;
+        const totalPagu = relatedKegiatans.reduce((acc, k) => acc + k.anggaran, 0);
+        const totalSerap = relatedKegiatans.reduce(
+          (acc, k) => acc + k.realisasi,
+          0,
+        );
+        const persenSerap =
+          totalPagu > 0 ? Number(((totalSerap / totalPagu) * 100).toFixed(1)) : 0;
+        const persenKerja =
+          totalKeg > 0 ? Number(((doneKeg / totalKeg) * 100).toFixed(1)) : 0;
 
-      const q = classifyQuadrant(persenSerap, persenKerja);
+        const q = classifyQuadrant(persenSerap, persenKerja);
 
-      return {
-        id: iku.id,
-        kode: iku.kode,
-        nama: iku.nama,
-        level: "iku",
-        totalPagu,
-        totalSerap,
-        persenSerap,
-        totalKeg,
-        doneKeg,
-        pendingKeg,
-        draftKeg,
-        persenKerja,
-        kuadran: q.kuadran,
-        labelKuadran: q.labelKuadran,
-        statusColor: q.statusColor,
-        anomalyType: q.anomalyType,
-        kegiatans: relatedKegiatans,
-      };
-    });
+        return {
+          id: iku.id,
+          kode: iku.kode,
+          nama: iku.nama,
+          level: "iku",
+          totalPagu,
+          totalSerap,
+          persenSerap,
+          totalKeg,
+          doneKeg,
+          pendingKeg,
+          draftKeg,
+          persenKerja,
+          kuadran: q.kuadran,
+          labelKuadran: q.labelKuadran,
+          statusColor: q.statusColor,
+          anomalyType: q.anomalyType,
+          kegiatans: relatedKegiatans,
+        };
+      })
+      .filter(Boolean);
   }
 
   if (level === "boundary") {
@@ -3005,11 +3242,18 @@ export function getRootCauseAnalysis(
             ? `Semua Target IKU (${accessScope.facultyName})`
             : "Semua Target IKU",
       };
-      relevantKegiatans = kegiatans;
+      // Hanya kegiatan yang benar-benar terpetakan ke IKU lewat indikator_renstra_iku
+      relevantKegiatans = kegiatans.filter(
+        (k) => Boolean(k.ikuId) || (Array.isArray(k.ikuIds) && k.ikuIds.length > 0),
+      );
     } else {
-      targetEntity = rootIkus.find((r) => r.id === targetId) || rootIkus[0] || null;
+      targetEntity = rootIkus.find((r) => r.id === targetId) || null;
       relevantKegiatans = targetEntity
-        ? kegiatans.filter((k) => k.ikuId === targetEntity.id)
+        ? kegiatans.filter(
+            (k) =>
+              k.ikuId === targetEntity.id ||
+              (Array.isArray(k.ikuIds) && k.ikuIds.includes(targetEntity.id)),
+          )
         : [];
     }
   } else if (type === "boundary") {
@@ -3119,12 +3363,24 @@ export function getRootCauseAnalysis(
         };
 
         const candidateProdiIds = new Set(
-          [resolvedTargetId, targetId, fuAlias, fuUuid, fu.id, fuRawId]
+          [
+            resolvedTargetId,
+            targetId,
+            fuAlias,
+            fuUuid,
+            fu.id,
+            fuRawId,
+            fuRawId ? `prodi-${fuRawId}` : null,
+            fuUuid ? `prodi-${fuUuid}` : null,
+          ]
             .filter(Boolean)
             .map(String),
         );
         relevantKegiatans = kegiatans.filter(
-          (k) => k.prodiId && candidateProdiIds.has(String(k.prodiId)),
+          (k) =>
+            (k.prodiId && candidateProdiIds.has(String(k.prodiId))) ||
+            (k.prodiRawId && candidateProdiIds.has(String(k.prodiRawId))) ||
+            (k.prodiUuid && candidateProdiIds.has(String(k.prodiUuid))),
         );
       } else {
         for (const b of boundaries) {
@@ -3227,11 +3483,19 @@ export function getRootCauseAnalysis(
     const proker = prokers.find((p) => p.id === (akt?.prokerId || keg.prokerId));
     const bound = boundaries.find((b) => b.id === keg.boundaryId);
     const ind = indikators.find((i) => i.id === keg.indikatorId);
-    const iku = rootIkus.find((r) => r.id === keg.ikuId);
+    const mappedIkuIds =
+      Array.isArray(keg.ikuIds) && keg.ikuIds.length > 0
+        ? keg.ikuIds
+        : keg.ikuId
+          ? [keg.ikuId]
+          : [];
+    const matchedIkus = mappedIkuIds
+      .map((rid) => rootIkus.find((r) => r.id === rid))
+      .filter(Boolean);
     const subIku = childIkus.find((c) => c.id === keg.subIkuId);
 
-    let prodiNama = null;
-    if (keg.prodiId) {
+    let prodiNama = keg.prodiNama || null;
+    if (!prodiNama && keg.prodiId) {
       // Prioritaskan format resmi dari fuList agar seragam dengan dropdown
       const fu = fuList.find((r) => {
         const rUuid = getUnitUuid(r);
@@ -3242,6 +3506,7 @@ export function getRootCauseAnalysis(
           rUuid === keg.prodiId ||
           rId === String(keg.prodiId) ||
           rRawId === String(keg.prodiId) ||
+          (rRawId && `prodi-${rRawId}` === String(keg.prodiId)) ||
           rAlias === keg.prodiId
         );
       });
@@ -3308,12 +3573,18 @@ export function getRootCauseAnalysis(
         proker?.nama ||
         keg.namaProker ||
         "Program Kerja Terkait",
-      boundaryNama: bound?.nama || "Unit Pelaksana",
+      boundaryNama: bound?.nama || keg.boundaryNama || "Unit Pelaksana",
       prodiNama,
       indikatorKode: ind?.kode || "IND",
       indikatorNama: ind?.nama || "Indikator Renstra",
-      ikuKode: iku?.kode || "IKU",
-      ikuNama: iku?.nama || "Target IKU",
+      ikuKode:
+        matchedIkus.length > 0
+          ? matchedIkus.map((item) => item.kode).join(", ")
+          : "-",
+      ikuNama:
+        matchedIkus.length > 0
+          ? matchedIkus.map((item) => item.nama).join("; ")
+          : "-",
       subIkuKode: subIku?.kode,
     };
   });
@@ -3426,9 +3697,20 @@ export function buildSankeyEdges(filteredData, { isFiltered = false } = {}) {
     edges.push({ id, fromId, toId, color: color || "#6366f1" });
   };
 
-  // 1. Dana Utama -> Root IKUs
+  // 1. Dana Utama -> Root IKUs (atau langsung ke Indikator jika belum ada mapping IKU)
   rootIkus.forEach((r) => {
     addEdge(`path-dana-${r.id}`, "node-dana-utama", r.id, r.color);
+  });
+  indikators.forEach((ind) => {
+    const hasRootParent =
+      Array.isArray(ind.rootIkuIds) &&
+      ind.rootIkuIds.some((rid) => rootMap.has(rid));
+    const hasChildParent =
+      Array.isArray(ind.childIkuIds) &&
+      ind.childIkuIds.some((cid) => childMap.has(cid));
+    if (!hasRootParent && !hasChildParent) {
+      addEdge(`path-dana-ind-${ind.id}`, "node-dana-utama", ind.id, ind.color);
+    }
   });
 
   // 2. Root IKU -> Sub-IKUs (fallback ke k.ikuId saat root-iku-1 tidak tampil karena scope/filter)
@@ -3481,16 +3763,24 @@ export function buildSankeyEdges(filteredData, { isFiltered = false } = {}) {
     });
   }
   kegiatans.forEach((k) => {
-    if (
-      k.ikuId &&
-      k.indikatorId &&
-      (k.ikuId !== "root-iku-1" || !k.subIkuId) &&
-      rootMap.has(k.ikuId) &&
-      indMap.has(k.indikatorId)
-    ) {
-      const rootObj = rootMap.get(k.ikuId);
-      addEdge(`path-direct-${k.ikuId}-${k.indikatorId}`, k.ikuId, k.indikatorId, rootObj?.color);
-    }
+    const kRootIds =
+      Array.isArray(k.ikuIds) && k.ikuIds.length > 0
+        ? k.ikuIds
+        : k.ikuId
+          ? [k.ikuId]
+          : [];
+    kRootIds.forEach((rid) => {
+      if (
+        rid &&
+        k.indikatorId &&
+        (rid !== "root-iku-1" || !k.subIkuId) &&
+        rootMap.has(rid) &&
+        indMap.has(k.indikatorId)
+      ) {
+        const rootObj = rootMap.get(rid);
+        addEdge(`path-direct-${rid}-${k.indikatorId}`, rid, k.indikatorId, rootObj?.color);
+      }
+    });
   });
 
   // 5. Indikators -> Boundaries

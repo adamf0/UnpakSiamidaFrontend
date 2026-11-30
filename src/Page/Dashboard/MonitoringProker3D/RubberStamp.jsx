@@ -102,13 +102,13 @@ export default function RubberStamp({
             <span>{customText || "TERVERIFIKASI"}</span>
           </div>
 
-          <div
+          {/* <div
             className={`font-mono font-bold opacity-80 border-t border-emerald-600/40 w-full pt-0.5 whitespace-nowrap ${
               isSm ? "text-[6.5px]" : isLg ? "text-[8.5px] sm:text-[9.5px]" : "text-[7.5px]"
             }`}
           >
             {displayDate}
-          </div>
+          </div> */}
         </div>
       );
     }
@@ -139,13 +139,13 @@ export default function RubberStamp({
             <span>{customText || "GAGAL VERIFIKASI"}</span>
           </div>
 
-          <div
+          {/* <div
             className={`font-mono font-bold opacity-80 border-t border-rose-600/40 w-full pt-0.5 whitespace-nowrap ${
               isSm ? "text-[6.5px]" : isLg ? "text-[8.5px] sm:text-[9.5px]" : "text-[7.5px]"
             }`}
           >
             {displayDate}
-          </div>
+          </div> */}
         </div>
       );
     }
@@ -176,13 +176,13 @@ export default function RubberStamp({
             <span>{customText || "BELUM DIVERIFIKASI"}</span>
           </div>
 
-          <div
+          {/* <div
             className={`font-mono font-bold opacity-80 border-t border-sky-600/40 w-full pt-0.5 whitespace-nowrap ${
               isSm ? "text-[6.5px]" : isLg ? "text-[8.5px] sm:text-[9.5px]" : "text-[7.5px]"
             }`}
           >
             {displayDate}
-          </div>
+          </div> */}
         </div>
       );
     }
