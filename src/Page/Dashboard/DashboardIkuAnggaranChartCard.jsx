@@ -309,6 +309,7 @@ export default function DashboardIkuAnggaranChartCard({
   });
   const [boundarySearchQuery, setBoundarySearchQuery] = useState("");
   const [boundaryStatusFilter, setBoundaryStatusFilter] = useState("all");
+  const [boundaryUnitFilter, setBoundaryUnitFilter] = useState(null);
 
   // Tab 4: Diagram Alir Sankey states
   const [selectedIkuFilter, setSelectedIkuFilter] = useState("all");
@@ -932,6 +933,7 @@ export default function DashboardIkuAnggaranChartCard({
     setSelectedKegiatanDetail(null);
     setActivePathId(null);
     setHoveredNodeId(null);
+    setBoundaryUnitFilter(null);
     if (isFacultyScoped) {
       const bId =
         scopedDataset.boundaries[0]?.id ||
@@ -995,7 +997,55 @@ export default function DashboardIkuAnggaranChartCard({
     }
   }, [selectedFakultasProdiFilter, sankeyFakultasProdiOptions]);
 
-  // Daftar Boundary untuk Tab 3 (terfilter sesuai scope + pencarian + status)
+  const normalizeUnitLabel = (value) =>
+    String(value || "")
+      .trim()
+      .toLowerCase();
+
+  const isSameBoundaryUnit = (a, b) => {
+    if (!a || !b) return false;
+    if (a.rawId != null && b.rawId != null && String(a.rawId) === String(b.rawId)) {
+      return true;
+    }
+    if (
+      a.uuid &&
+      b.uuid &&
+      String(a.uuid).toLowerCase() === String(b.uuid).toLowerCase()
+    ) {
+      return true;
+    }
+    const nameA = normalizeUnitLabel(a.nama);
+    const nameB = normalizeUnitLabel(b.nama);
+    return Boolean(nameA && nameB && nameA === nameB);
+  };
+
+  const getKegUnitRef = (keg) => ({
+    rawId:
+      keg?.fakultasUnitId ?? keg?.prodiRawId ?? keg?.boundaryRawId ?? null,
+    uuid:
+      keg?.fakultasUnitUuid ?? keg?.prodiUuid ?? keg?.boundaryUuid ?? null,
+    nama: String(
+      keg?.fakultasUnitNama || keg?.prodiNama || keg?.boundaryNama || "",
+    ).trim(),
+  });
+
+  const matchesBoundaryUnitFilter = (keg, filter) =>
+    !filter || isSameBoundaryUnit(getKegUnitRef(keg), filter);
+
+  const toggleBoundaryUnitFilter = (unitRef) => {
+    if (!unitRef) return;
+    const normalized = {
+      rawId: unitRef.rawId != null ? String(unitRef.rawId) : null,
+      uuid: unitRef.uuid ? String(unitRef.uuid) : null,
+      nama: String(unitRef.nama || "").trim(),
+    };
+    if (!normalized.rawId && !normalized.uuid && !normalized.nama) return;
+    setBoundaryUnitFilter((prev) =>
+      prev && isSameBoundaryUnit(prev, normalized) ? null : normalized,
+    );
+  };
+
+  // Daftar Boundary untuk Tab 3 (terfilter sesuai scope + pencarian + status + filter unit badge)
   const displayBoundaries = useMemo(() => {
     let list = [...scopedDataset.boundaries];
     if (isFacultyScoped && list.length === 0) {
@@ -1017,7 +1067,14 @@ export default function DashboardIkuAnggaranChartCard({
                 : unitsOnly.filter((u) => getUnitKodeFakultas(u) === b.kode)
               ).map((u) => ({
                 id: getUnitUuid(u) || String(u.id ?? getUnitRawId(u)),
-                nama: getUnitName(u),
+                rawId:
+                  getUnitRawId(u) != null
+                    ? String(getUnitRawId(u))
+                    : u.id != null
+                      ? String(u.id)
+                      : null,
+                uuid: getUnitUuid(u) || null,
+                nama: getUnitName(u).trim(),
               }))
             : [];
         return { ...b, unitList: unitListForB };
@@ -1027,7 +1084,31 @@ export default function DashboardIkuAnggaranChartCard({
         const boundaryKegs = scopedDataset.kegiatans.filter(
           (k) => k.boundaryId === b.id,
         );
+        if (boundaryUnitFilter) {
+          const hitSelf = isSameBoundaryUnit(
+            { rawId: b.rawId, uuid: b.uuid, nama: b.nama },
+            boundaryUnitFilter,
+          );
+          const hitSubUnit = b.unitList?.some((u) =>
+            isSameBoundaryUnit(u, boundaryUnitFilter),
+          );
+          const hitProdiUnit = b.jenjangList?.some((j) =>
+            j.prodis?.some((p) =>
+              isSameBoundaryUnit(
+                { rawId: p.rawId, uuid: p.uuid, nama: p.nama },
+                boundaryUnitFilter,
+              ),
+            ),
+          );
+          const hitKegUnit = boundaryKegs.some((k) =>
+            matchesBoundaryUnitFilter(k, boundaryUnitFilter),
+          );
+          if (!hitSelf && !hitSubUnit && !hitProdiUnit && !hitKegUnit) {
+            return false;
+          }
+        }
         if (
+          !boundaryUnitFilter &&
           boundaryStatusFilter !== "all" &&
           !boundaryKegs.some((k) => k.status === boundaryStatusFilter)
         ) {
@@ -1044,8 +1125,12 @@ export default function DashboardIkuAnggaranChartCard({
         const hitProdi = b.jenjangList?.some((j) =>
           j.prodis?.some((p) => p.nama.toLowerCase().includes(q)),
         );
-        const hitKeg = boundaryKegs.some((k) =>
-          k.namaKegiatan?.toLowerCase().includes(q),
+        const hitKeg = boundaryKegs.some(
+          (k) =>
+            k.namaAktivitas?.toLowerCase().includes(q) ||
+            k.namaKegiatan?.toLowerCase().includes(q) ||
+            k.rincian?.toLowerCase().includes(q) ||
+            k.fakultasUnitNama?.toLowerCase().includes(q),
         );
         return Boolean(hitHeader || hitUnit || hitProdi || hitKeg);
       });
@@ -1056,7 +1141,201 @@ export default function DashboardIkuAnggaranChartCard({
     scopedAllUnits,
     boundarySearchQuery,
     boundaryStatusFilter,
+    boundaryUnitFilter,
   ]);
+
+  // Agregasi baris RAB menjadi aktivitas unik agar 1 aktivitas tidak tampil berulang di Hierarki Boundary
+  const aggregateKegiatansByAktivitas = (kegs = []) => {
+    const map = new Map();
+    kegs.forEach((keg) => {
+      const key = keg.aktivitasId || keg.aktivitasUuid || keg.id;
+      const aktName =
+        keg.namaAktivitas || keg.namaKegiatan || keg.nama || "Aktivitas";
+      const rincianText =
+        keg.rincian &&
+        keg.rincian.trim().toLowerCase() !== aktName.trim().toLowerCase()
+          ? keg.rincian.trim()
+          : null;
+
+      if (!map.has(key)) {
+        map.set(key, {
+          ...keg,
+          id: key,
+          nama: aktName,
+          namaAktivitas: aktName,
+          namaKegiatan: aktName,
+          anggaran: 0,
+          anggaranPengajuan: 0,
+          realisasi: 0,
+          sisa: 0,
+          isAnggaranRevised: false,
+          rabItems: [],
+        });
+      }
+
+      const entry = map.get(key);
+      const itemAnggaran = Number(keg.anggaran) || 0;
+      const itemPengajuan = Number(keg.anggaranPengajuan ?? keg.anggaran) || 0;
+      const itemRealisasi = Number(keg.realisasi) || 0;
+
+      entry.anggaran += itemAnggaran;
+      entry.anggaranPengajuan += itemPengajuan;
+      entry.realisasi += itemRealisasi;
+      entry.sisa = Math.max(entry.anggaran - entry.realisasi, 0);
+      entry.persenSerapan =
+        entry.anggaran > 0
+          ? Number(((entry.realisasi / entry.anggaran) * 100).toFixed(1))
+          : 0;
+      if (keg.isAnggaranRevised) {
+        entry.isAnggaranRevised = true;
+      }
+      if (rincianText || itemAnggaran > 0) {
+        entry.rabItems.push({
+          id: keg.id,
+          rincian: rincianText || keg.nama_akun || "Item RAB",
+          anggaran: itemAnggaran,
+          realisasi: itemRealisasi,
+        });
+      }
+    });
+    return Array.from(map.values());
+  };
+
+  const groupBoundaryProkerAktivitas = (kegs = [], defaultProkerLabel) => {
+    const groupsMap = new Map();
+    kegs.forEach((keg) => {
+      const pId = keg.prokerId || "proker-default";
+      if (!groupsMap.has(pId)) {
+        const pObj = scopedDataset.prokers.find((p) => p.id === pId);
+        groupsMap.set(pId, {
+          id: pId,
+          namaProker:
+            keg.namaProker ||
+            pObj?.namaProker ||
+            pObj?.nama ||
+            defaultProkerLabel,
+          rawKegs: [],
+        });
+      }
+      groupsMap.get(pId).rawKegs.push(keg);
+    });
+    return Array.from(groupsMap.values()).map((g) => ({
+      id: g.id,
+      namaProker: g.namaProker,
+      activities: aggregateKegiatansByAktivitas(g.rawKegs),
+    }));
+  };
+
+  const renderBoundaryAktivitasCard = (
+    akt,
+    { cardClassName = "p-2.5 bg-white rounded-lg border border-gray-200", programLabel = null } = {},
+  ) => {
+    const unitRef = getKegUnitRef(akt);
+    const unitNama = unitRef.nama;
+    const isUnitFilterActive = Boolean(
+      boundaryUnitFilter && isSameBoundaryUnit(boundaryUnitFilter, unitRef),
+    );
+
+    return (
+      <div
+        key={akt.id}
+        onClick={() => setSelectedKegiatanDetail(akt)}
+        className={`${cardClassName} text-xs hover:border-indigo-400 cursor-pointer transition-all flex items-start justify-between gap-3`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-gray-900">{akt.namaAktivitas}</div>
+          <div className="text-[11px] text-gray-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {unitNama && (
+              <button
+                type="button"
+                aria-pressed={isUnitFilterActive}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleBoundaryUnitFilter(unitRef);
+                }}
+                title={
+                  isUnitFilterActive
+                    ? `Hapus filter ${unitNama}`
+                    : `Filter berdasarkan ${unitNama}`
+                }
+                className={`inline-flex items-center gap-1 min-h-6 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                  isUnitFilterActive
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-indigo-50 text-indigo-800 border-indigo-500 hover:bg-indigo-100"
+                }`}
+              >
+                <Building2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{unitNama}</span>
+              </button>
+            )}
+            <span>
+              PIC: <strong className="text-gray-700">{akt.pic || "-"}</strong>
+            </span>
+            {programLabel && (
+              <>
+                <span>•</span>
+                <span className="text-indigo-700">Program: {programLabel}</span>
+              </>
+            )}
+          </div>
+          {Array.isArray(akt.rabItems) && akt.rabItems.length > 0 && (
+            <details
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1.5 text-[11px] text-gray-600"
+            >
+              <summary className="cursor-pointer font-medium text-indigo-700 hover:text-indigo-900 select-none">
+                {akt.rabItems.length} Rincian RAB
+              </summary>
+              <ul className="mt-1 pl-4 list-disc space-y-0.5 text-[11px] text-gray-600">
+                {akt.rabItems.map((item) => (
+                  <li key={item.id}>
+                    <span>{item.rincian}</span>{" "}
+                    <span className="font-semibold text-gray-800">
+                      ({formatRupiah(item.anggaran)})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="text-right">
+            <div className="font-bold text-gray-800">
+              {formatRupiah(akt.realisasi)}
+            </div>
+            <div className="text-[10px] text-gray-500">
+              {akt.isAnggaranRevised ? (
+                <span>
+                  <span className="line-through text-gray-400 mr-1">
+                    {formatRupiah(akt.anggaranPengajuan)}
+                  </span>
+                  Pagu: {formatRupiah(akt.anggaran)}
+                </span>
+              ) : (
+                <span>Pagu: {formatRupiah(akt.anggaran)}</span>
+              )}
+            </div>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+              akt.status === "Terlaksana"
+                ? "bg-emerald-100 text-emerald-800"
+                : akt.status === "Draf"
+                  ? "bg-gray-100 text-gray-700"
+                  : akt.statusPencairan === "Belum Dicairkan"
+                    ? "bg-slate-100 text-slate-700 border border-slate-200"
+                    : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {akt.statusPencairan === "Belum Dicairkan"
+              ? "Belum Dicairkan"
+              : akt.status}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   // Filtered dataset untuk Tab 4 (Sankey Flow)
   const filteredSankeyData = useMemo(() => {
@@ -1085,6 +1364,8 @@ export default function DashboardIkuAnggaranChartCard({
         selectedOpt?.legacyId || getUnitMockAlias(selectedOpt) || "";
       const isProdiOpt =
         String(selectedOpt?.type || "").toLowerCase() === "prodi";
+      const isUnitOpt =
+        String(selectedOpt?.type || "").toLowerCase() === "unit";
       const optRawIdStr = selectedOpt?.rawId ? String(selectedOpt.rawId) : "";
       const optProdiPrefixed = optRawIdStr ? `prodi-${optRawIdStr}` : "";
 
@@ -1096,6 +1377,22 @@ export default function DashboardIkuAnggaranChartCard({
             (optLegacy && k.prodiId === optLegacy) ||
             (selectedOpt?.uuid && k.prodiUuid === selectedOpt.uuid) ||
             (optRawIdStr && String(k.prodiRawId || "") === optRawIdStr)
+          ) {
+            return true;
+          }
+          return false;
+        }
+        if (isUnitOpt) {
+          if (
+            (optRawIdStr &&
+              (String(k.fakultasUnitId || "") === optRawIdStr ||
+                String(k.boundaryRawId || "") === optRawIdStr)) ||
+            (selectedOpt?.uuid &&
+              (k.fakultasUnitUuid === selectedOpt.uuid ||
+                k.boundaryUuid === selectedOpt.uuid)) ||
+            (selName &&
+              k.fakultasUnitNama &&
+              k.fakultasUnitNama.trim().toLowerCase() === selName.trim())
           ) {
             return true;
           }
@@ -2296,6 +2593,29 @@ export default function DashboardIkuAnggaranChartCard({
             </div>
           </div>
 
+          {boundaryUnitFilter && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+              <div className="flex items-center gap-2 min-w-0">
+                <Filter
+                  className="w-3.5 h-3.5 text-indigo-700 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  Filter Fakultas / Unit:{" "}
+                  <strong>{boundaryUnitFilter.nama}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBoundaryUnitFilter(null)}
+                className="inline-flex items-center gap-1 min-h-6 px-2.5 py-0.5 rounded-lg bg-white text-indigo-800 border border-indigo-500 hover:bg-indigo-100 font-semibold text-[11px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 shrink-0"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+                <span>Reset Filter Unit</span>
+              </button>
+            </div>
+          )}
+
           {/* Boundary Accordion Tree */}
           <div className="space-y-4 max-h-[650px] overflow-y-auto pr-1">
             {displayBoundaries.length === 0 ? (
@@ -2305,10 +2625,20 @@ export default function DashboardIkuAnggaranChartCard({
                   Tidak Ada Unit atau Prodi yang Sesuai Filter
                 </h4>
                 <p className="text-xs text-gray-600 mt-1 max-w-md mx-auto">
-                  Silakan ubah kata kunci pencarian atau pilih{" "}
-                  <strong>Semua Status</strong> untuk menampilkan seluruh
-                  hierarki unit dan prodi.
+                  Silakan ubah kata kunci pencarian, pilih{" "}
+                  <strong>Semua Status</strong>, atau reset filter unit untuk
+                  menampilkan seluruh hierarki.
                 </p>
+                {boundaryUnitFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setBoundaryUnitFilter(null)}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reset Filter Unit</span>
+                  </button>
+                )}
               </div>
             ) : (
               displayBoundaries.map((boundary) => {
@@ -2316,25 +2646,105 @@ export default function DashboardIkuAnggaranChartCard({
                 const relatedKegiatans = scopedDataset.kegiatans.filter(
                   (k) => k.boundaryId === boundary.id,
                 );
+                const unitFilteredKegiatans = boundaryUnitFilter
+                  ? relatedKegiatans.filter((k) =>
+                      matchesBoundaryUnitFilter(k, boundaryUnitFilter),
+                    )
+                  : relatedKegiatans;
                 const visibleRelatedKegiatans =
                   boundaryStatusFilter === "all"
-                    ? relatedKegiatans
-                    : relatedKegiatans.filter(
+                    ? unitFilteredKegiatans
+                    : unitFilteredKegiatans.filter(
                         (k) => k.status === boundaryStatusFilter,
                       );
                 const facultyUnitKegiatans = visibleRelatedKegiatans.filter(
                   (k) => !k.prodiId,
                 );
-                const totalKeg = relatedKegiatans.length;
-                const doneKeg = relatedKegiatans.filter(
-                  (k) => k.status === "Terlaksana",
+                const relatedActivities = aggregateKegiatansByAktivitas(
+                  unitFilteredKegiatans,
+                );
+                const totalAkt = relatedActivities.length;
+                const doneAkt = relatedActivities.filter(
+                  (a) => a.status === "Terlaksana",
                 ).length;
+                const boundaryHeaderPagu = boundaryUnitFilter
+                  ? unitFilteredKegiatans.reduce(
+                      (s, k) => s + (Number(k.anggaran) || 0),
+                      0,
+                    )
+                  : boundary.pagu;
+                const boundaryHeaderSerapan = boundaryUnitFilter
+                  ? unitFilteredKegiatans.reduce(
+                      (s, k) => s + (Number(k.realisasi) || 0),
+                      0,
+                    )
+                  : boundary.serapan;
                 const persenSerap =
-                  boundary.pagu > 0
+                  boundaryHeaderPagu > 0
                     ? Number(
-                        ((boundary.serapan / boundary.pagu) * 100).toFixed(1),
+                        (
+                          (boundaryHeaderSerapan / boundaryHeaderPagu) *
+                          100
+                        ).toFixed(1),
                       )
                     : 0;
+                const showFacultyUnitSection =
+                  boundary.type === "fakultas" &&
+                  (boundary.unitFakultas ||
+                    (boundary.unitList && boundary.unitList.length > 0)) &&
+                  (!boundaryUnitFilter ||
+                    isSameBoundaryUnit(
+                      {
+                        rawId: boundary.rawId,
+                        uuid: boundary.uuid,
+                        nama: boundary.nama,
+                      },
+                      boundaryUnitFilter,
+                    ) ||
+                    (boundary.unitList || []).some((u) =>
+                      isSameBoundaryUnit(u, boundaryUnitFilter),
+                    ) ||
+                    facultyUnitKegiatans.length > 0);
+                const facultySectionPagu =
+                  boundaryUnitFilter || boundaryStatusFilter !== "all"
+                    ? facultyUnitKegiatans.reduce(
+                        (s, k) => s + (Number(k.anggaran) || 0),
+                        0,
+                      )
+                    : boundary.unitFakultas?.pagu || 0;
+                const facultySectionSerapan =
+                  boundaryUnitFilter || boundaryStatusFilter !== "all"
+                    ? facultyUnitKegiatans.reduce(
+                        (s, k) => s + (Number(k.realisasi) || 0),
+                        0,
+                      )
+                    : boundary.unitFakultas?.serapan || 0;
+                const visibleJenjangList =
+                  boundary.type === "fakultas" && boundary.jenjangList
+                    ? boundary.jenjangList
+                        .map((jenjang) => ({
+                          ...jenjang,
+                          prodis: (jenjang.prodis || []).filter((prodi) => {
+                            if (!boundaryUnitFilter) return true;
+                            if (
+                              isSameBoundaryUnit(
+                                {
+                                  rawId: prodi.rawId,
+                                  uuid: prodi.uuid,
+                                  nama: prodi.nama,
+                                },
+                                boundaryUnitFilter,
+                              )
+                            ) {
+                              return true;
+                            }
+                            return unitFilteredKegiatans.some(
+                              (k) => k.prodiId === prodi.id,
+                            );
+                          }),
+                        }))
+                        .filter((jenjang) => jenjang.prodis.length > 0)
+                    : [];
 
                 return (
                   <div
@@ -2369,14 +2779,14 @@ export default function DashboardIkuAnggaranChartCard({
                       <div className="flex items-center gap-5">
                         <div className="text-right">
                           <div className="text-xs font-bold text-gray-900">
-                            {formatRupiah(boundary.serapan)}{" "}
+                            {formatRupiah(boundaryHeaderSerapan)}{" "}
                             <span className="text-gray-500 font-normal">
-                              / {formatRupiah(boundary.pagu)}
+                              / {formatRupiah(boundaryHeaderPagu)}
                             </span>
                           </div>
                           <div className="text-[11px] font-semibold text-emerald-700">
-                            Serapan: {persenSerap}% • {doneKeg}/{totalKeg}{" "}
-                            Kegiatan Terlaksana
+                            Serapan: {persenSerap}% • {doneAkt}/{totalAkt}{" "}
+                            Aktivitas Terlaksana
                           </div>
                         </div>
 
@@ -2394,10 +2804,7 @@ export default function DashboardIkuAnggaranChartCard({
                     {isExpanded && (
                       <div className="p-4 pt-3 border-t border-gray-150 space-y-4 bg-white">
                         {/* 1. UNIT DI BAWAH FAKULTAS BESERTA PROKERNYA */}
-                        {boundary.type === "fakultas" &&
-                          (boundary.unitFakultas ||
-                            (boundary.unitList &&
-                              boundary.unitList.length > 0)) && (
+                        {showFacultyUnitSection && (
                             <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-3">
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
@@ -2413,15 +2820,10 @@ export default function DashboardIkuAnggaranChartCard({
                                   {boundary.unitFakultas && (
                                     <div className="text-right text-xs">
                                       <div className="font-bold text-indigo-950">
-                                        {formatRupiah(
-                                          boundary.unitFakultas.serapan || 0,
-                                        )}
+                                        {formatRupiah(facultySectionSerapan)}
                                       </div>
                                       <div className="text-[11px] text-indigo-700">
-                                        Pagu:{" "}
-                                        {formatRupiah(
-                                          boundary.unitFakultas.pagu || 0,
-                                        )}
+                                        Pagu: {formatRupiah(facultySectionPagu)}
                                       </div>
                                     </div>
                                   )}
@@ -2442,42 +2844,69 @@ export default function DashboardIkuAnggaranChartCard({
                                       {boundary.namaSingkat || boundary.nama}:
                                     </div>
                                     <div className="flex flex-wrap gap-1.5">
-                                      {boundary.unitList.map((u) => (
-                                        <span
-                                          key={u.id}
-                                          className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-white text-gray-800 border border-indigo-200"
-                                        >
-                                          {u.nama}
-                                        </span>
-                                      ))}
+                                      {boundary.unitList.map((u) => {
+                                        const isSubUnitSelected = Boolean(
+                                          boundaryUnitFilter &&
+                                            isSameBoundaryUnit(
+                                              boundaryUnitFilter,
+                                              u,
+                                            ),
+                                        );
+                                        return (
+                                          <button
+                                            key={u.id}
+                                            type="button"
+                                            aria-pressed={isSubUnitSelected}
+                                            onClick={() =>
+                                              toggleBoundaryUnitFilter(u)
+                                            }
+                                            title={
+                                              isSubUnitSelected
+                                                ? `Hapus filter ${u.nama}`
+                                                : `Filter aktivitas ${u.nama}`
+                                            }
+                                            className={`min-h-6 text-[11px] font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                                              isSubUnitSelected
+                                                ? "bg-indigo-600 text-white border-indigo-600 font-semibold"
+                                                : "bg-white text-gray-800 border-indigo-500 hover:border-indigo-700 hover:bg-indigo-50 hover:text-indigo-900"
+                                            }`}
+                                          >
+                                            {u.nama}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
                                   </div>
                                 )}
 
-                              {/* Proker Tingkat Fakultas (dikelompokkan per Program Kerja) */}
+                              {/* Proker Tingkat Fakultas (dikelompokkan per Program Kerja & Aktivitas unik) */}
+                              {facultyUnitKegiatans.length === 0 &&
+                                boundaryUnitFilter && (
+                                  <div className="p-3 bg-white rounded-lg border border-indigo-200 text-xs text-gray-600 flex flex-wrap items-center justify-between gap-2">
+                                    <span>
+                                      Belum ada aktivitas tercatat untuk unit{" "}
+                                      <strong className="text-gray-900">
+                                        {boundaryUnitFilter.nama}
+                                      </strong>
+                                      .
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setBoundaryUnitFilter(null)
+                                      }
+                                      className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                                    >
+                                      Tampilkan semua unit
+                                    </button>
+                                  </div>
+                                )}
+
                               {facultyUnitKegiatans.length > 0 &&
                                 (() => {
-                                  const fakGroupsMap = new Map();
-                                  facultyUnitKegiatans.forEach((keg) => {
-                                    const pId = keg.prokerId || "proker-fak";
-                                    if (!fakGroupsMap.has(pId)) {
-                                      const pObj = scopedDataset.prokers.find(
-                                        (p) => p.id === pId,
-                                      );
-                                      fakGroupsMap.set(pId, {
-                                        id: pId,
-                                        namaProker:
-                                          keg.namaProker ||
-                                          pObj?.namaProker ||
-                                          pObj?.nama ||
-                                          "Program Kerja Fakultas",
-                                        kegiatans: [],
-                                      });
-                                    }
-                                    fakGroupsMap.get(pId).kegiatans.push(keg);
-                                  });
-                                  const fakGroups = Array.from(
-                                    fakGroupsMap.values(),
+                                  const fakGroups = groupBoundaryProkerAktivitas(
+                                    facultyUnitKegiatans,
+                                    "Program Kerja Fakultas",
                                   );
 
                                   return (
@@ -2497,101 +2926,16 @@ export default function DashboardIkuAnggaranChartCard({
                                               </span>
                                             </div>
                                             <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 shrink-0">
-                                              {group.kegiatans.length} Kegiatan
+                                              {group.activities.length} Aktivitas
                                             </span>
                                           </div>
 
-                                          {group.kegiatans.map((keg) => {
-                                            const aktName =
-                                              keg.namaAktivitas ||
-                                              keg.namaKegiatan ||
-                                              keg.nama ||
-                                              "Aktivitas";
-                                            const rincianDetail =
-                                              keg.rincian &&
-                                              keg.rincian
-                                                .trim()
-                                                .toLowerCase() !==
-                                                aktName.trim().toLowerCase()
-                                                ? keg.rincian
-                                                : null;
-
-                                            return (
-                                              <div
-                                                key={keg.id}
-                                                onClick={() =>
-                                                  setSelectedKegiatanDetail(keg)
-                                                }
-                                                className="p-2.5 bg-gray-50 rounded-lg border border-gray-200 text-xs hover:border-indigo-400 cursor-pointer transition-all flex items-center justify-between gap-3"
-                                              >
-                                                <div>
-                                                  <div className="font-semibold text-gray-900">
-                                                    {aktName}
-                                                  </div>
-                                                  {rincianDetail && (
-                                                    <div className="text-[11px] text-gray-600 font-medium mt-0.5">
-                                                      Rincian: {rincianDetail}
-                                                    </div>
-                                                  )}
-                                                  <div className="text-[11px] text-gray-500 mt-0.5">
-                                                    PIC:{" "}
-                                                    <strong className="text-gray-700">
-                                                      {keg.pic}
-                                                    </strong>
-                                                  </div>
-                                                </div>
-                                                <div className="flex items-center gap-3 shrink-0">
-                                                  <div className="text-right">
-                                                    <div className="font-bold text-gray-800">
-                                                      {formatRupiah(
-                                                        keg.realisasi,
-                                                      )}
-                                                    </div>
-                                                    <div className="text-[10px] text-gray-500">
-                                                      {keg.isAnggaranRevised ? (
-                                                        <span>
-                                                          <span className="line-through text-gray-400 mr-1">
-                                                            {formatRupiah(
-                                                              keg.anggaranPengajuan,
-                                                            )}
-                                                          </span>
-                                                          Pagu:{" "}
-                                                          {formatRupiah(
-                                                            keg.anggaran,
-                                                          )}
-                                                        </span>
-                                                      ) : (
-                                                        <span>
-                                                          Pagu:{" "}
-                                                          {formatRupiah(
-                                                            keg.anggaran,
-                                                          )}
-                                                        </span>
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                  <span
-                                                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                      keg.status ===
-                                                      "Terlaksana"
-                                                        ? "bg-emerald-100 text-emerald-800"
-                                                        : keg.status === "Draf"
-                                                          ? "bg-gray-100 text-gray-700"
-                                                          : keg.statusPencairan ===
-                                                              "Belum Dicairkan"
-                                                            ? "bg-slate-100 text-slate-700 border border-slate-200"
-                                                            : "bg-amber-100 text-amber-800"
-                                                    }`}
-                                                  >
-                                                    {keg.statusPencairan ===
-                                                    "Belum Dicairkan"
-                                                      ? "Belum Dicairkan"
-                                                      : keg.status}
-                                                  </span>
-                                                </div>
-                                              </div>
-                                            );
-                                          })}
+                                          {group.activities.map((akt) =>
+                                            renderBoundaryAktivitasCard(akt, {
+                                              cardClassName:
+                                                "p-2.5 bg-gray-50 rounded-lg border border-gray-200",
+                                            }),
+                                          )}
                                         </div>
                                       ))}
                                     </div>
@@ -2602,7 +2946,7 @@ export default function DashboardIkuAnggaranChartCard({
 
                         {/* 2. JENJANG DAN PRODI DI BAWAH FAKULTAS */}
                         {boundary.type === "fakultas" && boundary.jenjangList
-                          ? boundary.jenjangList.map((jenjang) => (
+                          ? visibleJenjangList.map((jenjang) => (
                               <div
                                 key={jenjang.jenjang}
                                 className="pl-4 border-l-2 border-indigo-200 space-y-3"
@@ -2614,14 +2958,12 @@ export default function DashboardIkuAnggaranChartCard({
                                 <div className="space-y-3 pl-2">
                                   {jenjang.prodis.map((prodi) => {
                                     const prodiKegiatans =
-                                      scopedDataset.kegiatans.filter(
-                                        (k) =>
-                                          k.prodiId === prodi.id &&
-                                          (boundaryStatusFilter === "all" ||
-                                            k.status === boundaryStatusFilter),
+                                      visibleRelatedKegiatans.filter(
+                                        (k) => k.prodiId === prodi.id,
                                       );
                                     const prodiPagu =
-                                      boundaryStatusFilter === "all"
+                                      boundaryStatusFilter === "all" &&
+                                      !boundaryUnitFilter
                                         ? prodi.pagu
                                         : prodiKegiatans.reduce(
                                             (s, k) =>
@@ -2629,7 +2971,8 @@ export default function DashboardIkuAnggaranChartCard({
                                             0,
                                           );
                                     const prodiSerapan =
-                                      boundaryStatusFilter === "all"
+                                      boundaryStatusFilter === "all" &&
+                                      !boundaryUnitFilter
                                         ? prodi.serapan
                                         : prodiKegiatans.reduce(
                                             (s, k) =>
@@ -2637,31 +2980,16 @@ export default function DashboardIkuAnggaranChartCard({
                                             0,
                                           );
 
-                                    const prodiProkerGroupsMap = new Map();
-                                    prodiKegiatans.forEach((keg) => {
-                                      const pId =
-                                        keg.prokerId || "proker-prodi";
-                                      if (!prodiProkerGroupsMap.has(pId)) {
-                                        const pObj = scopedDataset.prokers.find(
-                                          (p) => p.id === pId,
-                                        );
-                                        prodiProkerGroupsMap.set(pId, {
-                                          id: pId,
-                                          namaProker:
-                                            keg.namaProker ||
-                                            pObj?.namaProker ||
-                                            pObj?.nama ||
-                                            "Program Kerja Prodi",
-                                          kegiatans: [],
-                                        });
-                                      }
-                                      prodiProkerGroupsMap
-                                        .get(pId)
-                                        .kegiatans.push(keg);
-                                    });
-                                    const prodiProkerGroups = Array.from(
-                                      prodiProkerGroupsMap.values(),
-                                    );
+                                    const prodiProkerGroups =
+                                      groupBoundaryProkerAktivitas(
+                                        prodiKegiatans,
+                                        "Program Kerja Prodi",
+                                      );
+                                    const prodiActivityCount =
+                                      prodiProkerGroups.reduce(
+                                        (sum, g) => sum + g.activities.length,
+                                        0,
+                                      );
 
                                     return (
                                       <div
@@ -2675,7 +3003,7 @@ export default function DashboardIkuAnggaranChartCard({
                                             </div>
                                             <div className="text-[11px] text-gray-500">
                                               Kaprodi: {prodi.kaprodi} •{" "}
-                                              {prodiKegiatans.length} Kegiatan
+                                              {prodiActivityCount} Aktivitas
                                             </div>
                                           </div>
                                           <div className="text-right text-xs">
@@ -2688,7 +3016,7 @@ export default function DashboardIkuAnggaranChartCard({
                                           </div>
                                         </div>
 
-                                        {/* Activities and Kegiatans grouped by Program Kerja under this Prodi */}
+                                        {/* Activities grouped by Program Kerja under this Prodi */}
                                         <div className="space-y-2.5">
                                           {prodiProkerGroups.length === 0 ? (
                                             <div className="text-[11px] text-gray-500 italic py-1">
@@ -2709,110 +3037,20 @@ export default function DashboardIkuAnggaranChartCard({
                                                     {group.namaProker}
                                                   </div>
                                                   <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 shrink-0">
-                                                    {group.kegiatans.length}{" "}
-                                                    Kegiatan
+                                                    {group.activities.length}{" "}
+                                                    Aktivitas
                                                   </span>
                                                 </div>
 
-                                                {group.kegiatans.map((keg) => {
-                                                  const aktName =
-                                                    keg.namaAktivitas ||
-                                                    keg.namaKegiatan ||
-                                                    keg.nama ||
-                                                    "Aktivitas";
-                                                  const rincianDetail =
-                                                    keg.rincian &&
-                                                    keg.rincian
-                                                      .trim()
-                                                      .toLowerCase() !==
-                                                      aktName
-                                                        .trim()
-                                                        .toLowerCase()
-                                                      ? keg.rincian
-                                                      : null;
-
-                                                  return (
-                                                    <div
-                                                      key={keg.id}
-                                                      onClick={() =>
-                                                        setSelectedKegiatanDetail(
-                                                          keg,
-                                                        )
-                                                      }
-                                                      className="p-2.5 bg-white rounded-lg border border-gray-200 text-xs hover:border-indigo-400 cursor-pointer transition-all flex items-center justify-between gap-3"
-                                                    >
-                                                      <div>
-                                                        <div className="font-semibold text-gray-900">
-                                                          {aktName}
-                                                        </div>
-                                                        {rincianDetail && (
-                                                          <div className="text-[11px] text-gray-600 font-medium mt-0.5">
-                                                            Rincian:{" "}
-                                                            {rincianDetail}
-                                                          </div>
-                                                        )}
-                                                        <div className="text-[11px] text-gray-500 mt-0.5">
-                                                          PIC:{" "}
-                                                          <strong className="text-gray-700">
-                                                            {keg.pic}
-                                                          </strong>
-                                                        </div>
-                                                      </div>
-
-                                                      <div className="flex items-center gap-3 shrink-0">
-                                                        <div className="text-right">
-                                                          <div className="font-bold text-gray-800">
-                                                            {formatRupiah(
-                                                              keg.realisasi,
-                                                            )}
-                                                          </div>
-                                                          <div className="text-[10px] text-gray-500">
-                                                            {keg.isAnggaranRevised ? (
-                                                              <span>
-                                                                <span className="line-through text-gray-400 mr-1">
-                                                                  {formatRupiah(
-                                                                    keg.anggaranPengajuan,
-                                                                  )}
-                                                                </span>
-                                                                Pagu:{" "}
-                                                                {formatRupiah(
-                                                                  keg.anggaran,
-                                                                )}
-                                                              </span>
-                                                            ) : (
-                                                              <span>
-                                                                Pagu:{" "}
-                                                                {formatRupiah(
-                                                                  keg.anggaran,
-                                                                )}
-                                                              </span>
-                                                            )}
-                                                          </div>
-                                                        </div>
-
-                                                        <span
-                                                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                            keg.status ===
-                                                            "Terlaksana"
-                                                              ? "bg-emerald-100 text-emerald-800"
-                                                              : keg.status ===
-                                                                  "Draf"
-                                                                ? "bg-gray-100 text-gray-700"
-                                                                : keg.statusPencairan ===
-                                                                    "Belum Dicairkan"
-                                                                  ? "bg-slate-100 text-slate-700 border border-slate-200"
-                                                                  : "bg-amber-100 text-amber-800"
-                                                          }`}
-                                                        >
-                                                          {keg.statusPencairan ===
-                                                          "Belum Dicairkan"
-                                                            ? "Belum Dicairkan"
-                                                            : keg.status}
-                                                        </span>
-                                                      </div>
-                                                    </div>
-                                                  );
-                                                })}
+                                                {group.activities.map((akt) =>
+                                                  renderBoundaryAktivitasCard(
+                                                    akt,
+                                                    {
+                                                      cardClassName:
+                                                        "p-2.5 bg-white rounded-lg border border-gray-200",
+                                                    },
+                                                  ),
+                                                )}
                                               </div>
                                             ))
                                           )}
@@ -2834,28 +3072,9 @@ export default function DashboardIkuAnggaranChartCard({
                                 );
                               }
 
-                              // Grouping kegiatan berdasarkan Program Kerja
-                              const prokerGroupsMap = new Map();
-                              visibleRelatedKegiatans.forEach((keg) => {
-                                const pId = keg.prokerId || "proker-default";
-                                if (!prokerGroupsMap.has(pId)) {
-                                  const pObj = scopedDataset.prokers.find(
-                                    (p) => p.id === pId,
-                                  );
-                                  prokerGroupsMap.set(pId, {
-                                    id: pId,
-                                    namaProker:
-                                      keg.namaProker ||
-                                      pObj?.namaProker ||
-                                      pObj?.nama ||
-                                      "Program Kerja Unit",
-                                    kegiatans: [],
-                                  });
-                                }
-                                prokerGroupsMap.get(pId).kegiatans.push(keg);
-                              });
-                              const prokerGroups = Array.from(
-                                prokerGroupsMap.values(),
+                              const prokerGroups = groupBoundaryProkerAktivitas(
+                                visibleRelatedKegiatans,
+                                "Program Kerja Unit",
                               );
 
                               return (
@@ -2873,105 +3092,18 @@ export default function DashboardIkuAnggaranChartCard({
                                           </span>
                                         </div>
                                         <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                                          {group.kegiatans.length} Kegiatan
+                                          {group.activities.length} Aktivitas
                                         </span>
                                       </div>
 
                                       <div className="space-y-2">
-                                        {group.kegiatans.map((keg) => {
-                                          const aktName =
-                                            keg.namaAktivitas ||
-                                            keg.namaKegiatan ||
-                                            keg.nama ||
-                                            "Aktivitas Kegiatan";
-                                          const rincianDetail =
-                                            keg.rincian &&
-                                            keg.rincian.trim().toLowerCase() !==
-                                              aktName.trim().toLowerCase()
-                                              ? keg.rincian
-                                              : null;
-
-                                          return (
-                                            <div
-                                              key={keg.id}
-                                              onClick={() =>
-                                                setSelectedKegiatanDetail(keg)
-                                              }
-                                              className="p-3 bg-white rounded-xl border border-gray-200 text-xs hover:border-indigo-400 cursor-pointer transition-all flex items-center justify-between gap-3 shadow-2xs"
-                                            >
-                                              <div>
-                                                <div className="font-semibold text-gray-900">
-                                                  {aktName}
-                                                </div>
-                                                {rincianDetail && (
-                                                  <div className="text-[11px] text-gray-600 font-medium mt-0.5">
-                                                    Rincian: {rincianDetail}
-                                                  </div>
-                                                )}
-                                                <div className="text-[11px] text-gray-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                                  <span>
-                                                    PIC:{" "}
-                                                    <strong className="text-gray-700">
-                                                      {keg.pic || "-"}
-                                                    </strong>
-                                                  </span>
-                                                  <span>•</span>
-                                                  <span className="text-indigo-700">
-                                                    Program: {group.namaProker}
-                                                  </span>
-                                                </div>
-                                              </div>
-
-                                              <div className="flex items-center gap-3 shrink-0">
-                                                <div className="text-right">
-                                                  <div className="font-bold text-gray-800">
-                                                    {formatRupiah(
-                                                      keg.realisasi,
-                                                    )}
-                                                  </div>
-                                                  <div className="text-[10px] text-gray-500">
-                                                    {keg.isAnggaranRevised ? (
-                                                      <span>
-                                                        <span className="line-through text-gray-400 mr-1">
-                                                          {formatRupiah(
-                                                            keg.anggaranPengajuan,
-                                                          )}
-                                                        </span>
-                                                        {formatRupiah(
-                                                          keg.anggaran,
-                                                        )}
-                                                      </span>
-                                                    ) : (
-                                                      <span>
-                                                        {formatRupiah(
-                                                          keg.anggaran,
-                                                        )}
-                                                      </span>
-                                                    )}
-                                                  </div>
-                                                </div>
-
-                                                <span
-                                                  className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                    keg.status === "Terlaksana"
-                                                      ? "bg-emerald-100 text-emerald-800"
-                                                      : keg.status === "Draf"
-                                                        ? "bg-gray-100 text-gray-700"
-                                                        : keg.statusPencairan ===
-                                                            "Belum Dicairkan"
-                                                          ? "bg-slate-100 text-slate-700 border border-slate-200"
-                                                          : "bg-amber-100 text-amber-800"
-                                                  }`}
-                                                >
-                                                  {keg.statusPencairan ===
-                                                  "Belum Dicairkan"
-                                                    ? "Belum Dicairkan"
-                                                    : keg.status}
-                                                </span>
-                                              </div>
-                                            </div>
-                                          );
-                                        })}
+                                        {group.activities.map((akt) =>
+                                          renderBoundaryAktivitasCard(akt, {
+                                            cardClassName:
+                                              "p-3 bg-white rounded-xl border border-gray-200 shadow-2xs",
+                                            programLabel: group.namaProker,
+                                          }),
+                                        )}
                                       </div>
                                     </div>
                                   ))}
@@ -3908,6 +4040,31 @@ export default function DashboardIkuAnggaranChartCard({
                       </div>
                     </div>
                   </div>
+
+                  {Array.isArray(selectedKegiatanDetail?.rabItems) &&
+                    selectedKegiatanDetail.rabItems.length > 0 && (
+                      <div className="p-3 bg-slate-50 rounded-xl border border-gray-200 space-y-1.5">
+                        <div className="text-[11px] font-bold text-gray-800">
+                          Rincian RAB ({selectedKegiatanDetail.rabItems.length}{" "}
+                          Item):
+                        </div>
+                        <ul className="space-y-1 max-h-40 overflow-y-auto pr-1 text-xs">
+                          {selectedKegiatanDetail.rabItems.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-gray-200"
+                            >
+                              <span className="text-gray-700">
+                                {item.rincian}
+                              </span>
+                              <span className="font-semibold text-gray-900 shrink-0">
+                                {formatRupiah(item.anggaran)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                   {detailTimelines.length > 0 ? (
                     <div className="space-y-3">

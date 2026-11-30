@@ -1944,6 +1944,7 @@ export function transformMonitoringToSankeyData({
 
   const boundaries = [];
   const boundaryLookup = new Map();
+  const facultyBoundaryByKode = new Map();
   const jenjangOrder = ["d3", "d4", "s1", "profesi", "s2", "s3", "lainnya"];
 
   const registerLookupKeys = (keys, entry) => {
@@ -2002,11 +2003,15 @@ export function transformMonitoringToSankeyData({
         boundId,
         boundaryUuid: fUuid,
         boundaryRawId: fRawId,
-        boundaryNama: fNama,
+        boundaryNama: fNama.trim(),
         prodiId,
         prodiUuid: pUuid,
         prodiRawId: pRawId,
-        prodiNama: pNama,
+        prodiNama: pNama.trim(),
+        fakultasUnitId: pRawId,
+        fakultasUnitUuid: pUuid,
+        fakultasUnitNama: pNama.trim(),
+        fakultasUnitType: "prodi",
       };
       registerLookupKeys(
         [
@@ -2063,15 +2068,25 @@ export function transformMonitoringToSankeyData({
     };
 
     boundaries.push(boundObj);
+    facultyBoundaryByKode.set(fKode, {
+      boundId,
+      uuid: fUuid,
+      rawId: fRawId,
+      nama: fNama.trim(),
+    });
     const fakEntry = {
       boundId,
       boundaryUuid: fUuid,
       boundaryRawId: fRawId,
-      boundaryNama: fNama,
+      boundaryNama: fNama.trim(),
       prodiId: null,
       prodiUuid: null,
       prodiRawId: null,
       prodiNama: null,
+      fakultasUnitId: fRawId,
+      fakultasUnitUuid: fUuid,
+      fakultasUnitNama: fNama.trim(),
+      fakultasUnitType: "fakultas",
     };
     registerLookupKeys(
       [
@@ -2082,7 +2097,7 @@ export function transformMonitoringToSankeyData({
         fUuid,
         fUuid.toLowerCase(),
         f.id,
-        fNama.toLowerCase(),
+        fNama.trim().toLowerCase(),
       ],
       fakEntry,
     );
@@ -2091,8 +2106,40 @@ export function transformMonitoringToSankeyData({
   univUnits.forEach((u, idx) => {
     const uRawId = getUnitRawId(u);
     const uUuid = getUnitUuid(u) || `unit-${uRawId || u.id || idx + 1}`;
-    const uNama = getUnitName(u) || "Unit Kerja";
+    const uNama = (getUnitName(u) || "Unit Kerja").trim();
+    const uKodeFak = getUnitKodeFakultas(u);
+    const parentFaculty = uKodeFak ? facultyBoundaryByKode.get(uKodeFak) : null;
     const boundId = `unit-${uRawId || (uNama || "").toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+
+    // Sub-unit di bawah fakultas (kode_fakultas cocok dengan fakultas) masuk ke boundary fakultasnya
+    if (parentFaculty) {
+      const subUnitEntry = {
+        boundId: parentFaculty.boundId,
+        boundaryUuid: parentFaculty.uuid,
+        boundaryRawId: parentFaculty.rawId,
+        boundaryNama: parentFaculty.nama,
+        prodiId: null,
+        prodiUuid: null,
+        prodiRawId: null,
+        prodiNama: null,
+        fakultasUnitId: uRawId,
+        fakultasUnitUuid: uUuid,
+        fakultasUnitNama: uNama,
+        fakultasUnitType: "unit",
+      };
+      registerLookupKeys(
+        [
+          boundId,
+          uRawId,
+          uUuid,
+          uUuid.toLowerCase(),
+          u.id,
+          uNama.toLowerCase(),
+        ],
+        subUnitEntry,
+      );
+      return;
+    }
 
     const boundObj = {
       id: boundId,
@@ -2123,6 +2170,10 @@ export function transformMonitoringToSankeyData({
       prodiUuid: null,
       prodiRawId: null,
       prodiNama: null,
+      fakultasUnitId: uRawId,
+      fakultasUnitUuid: uUuid,
+      fakultasUnitNama: uNama,
+      fakultasUnitType: "unit",
     };
     registerLookupKeys(
       [
@@ -2202,6 +2253,10 @@ export function transformMonitoringToSankeyData({
           prodiUuid: p.uuid_fakultas_unit || "",
           prodiRawId: String(p.id_fakultas_unit),
           prodiNama: pNama,
+          fakultasUnitId: String(p.id_fakultas_unit),
+          fakultasUnitUuid: p.uuid_fakultas_unit || "",
+          fakultasUnitNama: pNama,
+          fakultasUnitType: "prodi",
         };
         boundaryLookup.set(String(p.id_fakultas_unit), resolved);
       }
@@ -2210,7 +2265,7 @@ export function transformMonitoringToSankeyData({
     // Fallback terakhir: buat entri boundary sendiri (jangan pernah lempar ke fakultas lain seperti HUKUM)
     if (!resolved) {
       const fbId = `unit-unknown-${p.id_fakultas_unit || pIdx + 1}`;
-      const fbNama = p.nama_fakultas_unit || `Unit #${p.id_fakultas_unit || pIdx + 1}`;
+      const fbNama = (p.nama_fakultas_unit || `Unit #${p.id_fakultas_unit || pIdx + 1}`).trim();
       if (!boundaries.some((b) => b.id === fbId)) {
         boundaries.push({
           id: fbId,
@@ -2240,6 +2295,10 @@ export function transformMonitoringToSankeyData({
         prodiUuid: null,
         prodiRawId: null,
         prodiNama: null,
+        fakultasUnitId: p.id_fakultas_unit ? String(p.id_fakultas_unit) : null,
+        fakultasUnitUuid: p.uuid_fakultas_unit || fbId,
+        fakultasUnitNama: fbNama,
+        fakultasUnitType: p.type_fakultas_unit || "unit",
       };
     }
 
@@ -2321,6 +2380,43 @@ export function transformMonitoringToSankeyData({
     acts.forEach((a, aIdx) => {
       const aktId = `akt-${a.id || `${p.id}-${aIdx + 1}`}`;
       const aktName = a.aktivitas || "Aktivitas Kegiatan";
+      let aktFuResolved = null;
+      if (a.id_fakultas_unit != null) {
+        aktFuResolved = boundaryLookup.get(String(a.id_fakultas_unit));
+      }
+      if (!aktFuResolved && a.uuid_fakultas_unit) {
+        aktFuResolved =
+          boundaryLookup.get(String(a.uuid_fakultas_unit)) ||
+          boundaryLookup.get(String(a.uuid_fakultas_unit).toLowerCase());
+      }
+      const aktFuId =
+        a.id_fakultas_unit != null
+          ? String(a.id_fakultas_unit)
+          : aktFuResolved?.fakultasUnitId ||
+            resolved.fakultasUnitId ||
+            (p.id_fakultas_unit != null ? String(p.id_fakultas_unit) : null);
+      const aktFuUuid =
+        a.uuid_fakultas_unit ||
+        aktFuResolved?.fakultasUnitUuid ||
+        resolved.fakultasUnitUuid ||
+        p.uuid_fakultas_unit ||
+        null;
+      const aktFuNama = String(
+        (a.nama_fakultas_unit || "").trim() ||
+          aktFuResolved?.fakultasUnitNama ||
+          resolved.fakultasUnitNama ||
+          (p.nama_fakultas_unit || "").trim() ||
+          resolved.prodiNama ||
+          resolved.boundaryNama ||
+          "",
+      ).trim();
+      const aktFuType =
+        a.type_fakultas_unit ||
+        aktFuResolved?.fakultasUnitType ||
+        resolved.fakultasUnitType ||
+        p.type_fakultas_unit ||
+        "";
+
       const aktObj = {
         id: aktId,
         dbId: a.id,
@@ -2328,6 +2424,10 @@ export function transformMonitoringToSankeyData({
         prokerId,
         boundaryId: resolvedBoundId,
         prodiId: resolvedProdiId,
+        fakultasUnitId: aktFuId,
+        fakultasUnitUuid: aktFuUuid,
+        fakultasUnitNama: aktFuNama,
+        fakultasUnitType: aktFuType,
         nama: aktName,
         namaAktivitas: aktName,
         pagu: 0,
@@ -2440,6 +2540,10 @@ export function transformMonitoringToSankeyData({
             prodiUuid: resolved.prodiUuid,
             prodiRawId: resolved.prodiRawId,
             prodiNama: resolved.prodiNama,
+            fakultasUnitId: aktFuId,
+            fakultasUnitUuid: aktFuUuid,
+            fakultasUnitNama: aktFuNama,
+            fakultasUnitType: aktFuType,
             ikuId: mappedPrimaryIkuId,
             ikuIds: mappedAllIkuIds,
             subIkuId: mappedPrimarySubIkuId,
@@ -2525,6 +2629,10 @@ export function transformMonitoringToSankeyData({
           prodiUuid: resolved.prodiUuid,
           prodiRawId: resolved.prodiRawId,
           prodiNama: resolved.prodiNama,
+          fakultasUnitId: aktFuId,
+          fakultasUnitUuid: aktFuUuid,
+          fakultasUnitNama: aktFuNama,
+          fakultasUnitType: aktFuType,
           ikuId: mappedPrimaryIkuId,
           ikuIds: mappedAllIkuIds,
           subIkuId: mappedPrimarySubIkuId,
