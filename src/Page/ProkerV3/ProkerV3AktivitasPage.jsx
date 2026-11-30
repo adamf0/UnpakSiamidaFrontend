@@ -702,12 +702,12 @@ export default function ProkerV3AktivitasPage() {
     fetchData();
   }, [prokerUuid, curRole, positionYear, location.search]);
 
-  useEffect(() => {
-    let cancel = false;
+  const prokerBatalUnitUuid = useMemo(() => {
+    const queryFu = new URLSearchParams(location.search).get("fakultas_unit") || "";
     let targetUnitUuid =
       proker?.UuidFakultasUnit ||
       proker?.uuid_fakultas_unit ||
-      "";
+      (isValidUuid(queryFu) ? queryFu : "");
     if (!isValidUuid(targetUnitUuid) && Array.isArray(user?.extra_role)) {
       const match = user.extra_role.find((r) => {
         const rFuId = r.id_fakultas_unit ?? r.IdFakultasUnit;
@@ -726,11 +726,29 @@ export default function ProkerV3AktivitasPage() {
       targetUnitUuid =
         user?.uuid_fakultas_unit || user?.UuidFakultasUnit || "";
     }
-    const unitParam = isValidUuid(targetUnitUuid)
-      ? `?unit_uuid=${encodeURIComponent(targetUnitUuid)}`
-      : "";
+    return isValidUuid(targetUnitUuid) ? targetUnitUuid : "";
+  }, [
+    location.search,
+    proker?.UuidFakultasUnit,
+    proker?.uuid_fakultas_unit,
+    proker?.IdFakultasUnit,
+    user?.uuid_fakultas_unit,
+    user?.UuidFakultasUnit,
+    user?.extra_role,
+  ]);
+
+  const prokerBatalQueryKey =
+    proker || prokerBatalUnitUuid
+      ? prokerBatalUnitUuid
+        ? `?unit_uuid=${encodeURIComponent(prokerBatalUnitUuid)}`
+        : ""
+      : null;
+
+  useEffect(() => {
+    if (prokerBatalQueryKey === null) return;
+    let cancel = false;
     apiClient
-      .get(`/settings/proker-batal${unitParam}`)
+      .get(`/settings/proker-batal${prokerBatalQueryKey}`)
       .then((res) => {
         if (!cancel) setProkerBatalStatus(res?.data || null);
       })
@@ -740,21 +758,7 @@ export default function ProkerV3AktivitasPage() {
     return () => {
       cancel = true;
     };
-  }, [
-    proker?.UuidFakultasUnit,
-    proker?.uuid_fakultas_unit,
-    proker?.IdFakultasUnit,
-    proker?.id_fakultas_unit,
-    user?.uuid_fakultas_unit,
-    user?.UuidFakultasUnit,
-    user?.extra_role,
-  ]);
-
-  useEffect(() => {
-    if (!proker) {
-      fetchJadwalProkerStatus({ Tahun: positionYear || "2027" });
-    }
-  }, [proker, fetchJadwalProkerStatus, positionYear]);
+  }, [prokerBatalQueryKey]);
 
   // Aggregate stats
   const { totalAnggaran, totalRealisasi, hasRealisasi } = useMemo(() => {

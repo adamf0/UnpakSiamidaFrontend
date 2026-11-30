@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const rawBaseUrl =
-  import.meta.env.VITE_API_BASE_URL || "https://dev-siamida.unpak.ac.id/api/v2";
+  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
+  "https://dev-siamida.unpak.ac.id/api/v2";
 export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
 // JWT decoder helper
@@ -50,6 +51,48 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+// In-flight GET deduplication (tanpa TTL cache): mencegah request GET identik yang bersamaan menumpuk
+const inFlightGets = new Map();
+
+const normalizeGetUrl = (url, params) => {
+  const raw = String(url || "");
+  const isAbs = /^https?:\/\//i.test(raw);
+  const full = isAbs
+    ? raw
+    : `${API_BASE_URL}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  const fallbackOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "http://local.invalid";
+  try {
+    const parsed = new URL(full, fallbackOrigin);
+    if (params && typeof params === "object") {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v === undefined || v === null || v === "") return;
+        parsed.searchParams.set(k, String(v));
+      });
+    }
+    const sorted = Array.from(parsed.searchParams.entries()).sort(([a], [b]) =>
+      a.localeCompare(b),
+    );
+    const qs = new URLSearchParams(sorted).toString();
+    return `${parsed.origin}${parsed.pathname}${qs ? `?${qs}` : ""}`;
+  } catch {
+    return raw;
+  }
+};
+
+const buildInFlightKey = (url, config = {}) => {
+  const normalizedUrl = normalizeGetUrl(url, config?.params);
+  const activeLevel =
+    typeof localStorage !== "undefined" ? localStorage.getItem("activeLevel") || "" : "";
+  const posYear =
+    typeof localStorage !== "undefined" ? localStorage.getItem("positionYear") || "" : "";
+  const token = getValidToken() || "";
+  const tokenTag = token ? token.slice(-16) : "";
+  return `${normalizedUrl}|r:${activeLevel}|y:${posYear}|t:${tokenTag}`;
+};
+
 // Request interceptor: attach Authorization header automatically
 apiClient.interceptors.request.use(
   (config) => {
@@ -71,6 +114,33 @@ apiClient.interceptors.request.use(
   },
   (error) => Promise.reject(error)
 );
+
+// Bungkus apiClient.get agar request GET identik yang sedang berjalan berbagi 1 request saja
+const rawApiClientGet = apiClient.get.bind(apiClient);
+apiClient.get = (url, config = {}) => {
+  const skipDedupe = Boolean(
+    config?.skipDedupe ||
+      config?.signal ||
+      (config?.responseType && config.responseType !== "json"),
+  );
+  if (skipDedupe) {
+    return rawApiClientGet(url, config);
+  }
+
+  const key = buildInFlightKey(url, config);
+  if (inFlightGets.has(key)) {
+    return inFlightGets.get(key);
+  }
+
+  const reqPromise = rawApiClientGet(url, config).finally(() => {
+    if (inFlightGets.get(key) === reqPromise) {
+      inFlightGets.delete(key);
+    }
+  });
+
+  inFlightGets.set(key, reqPromise);
+  return reqPromise;
+};
 
 // Response interceptor: extract clean error messages from backend responses
 apiClient.interceptors.response.use(

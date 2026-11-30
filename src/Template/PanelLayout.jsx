@@ -8,14 +8,14 @@ import FullPageLoading from "@/Page/FullPageLoading";
 
 const PanelLayout = () => {
   const { isSidebarOpen, toggleSidebar, closeSidebarOnMobile, isCollapsed } = useSidebar();
-  const {userLoading, userError, fetchUserInfo} = useAuth();
+  const { user, userLoading, userError, fetchUserInfo } = useAuth();
 
   useEffect(()=>{
     fetchUserInfo();
   },[]);
 
   function render(){
-    if(userLoading){
+    if (userLoading || (!user && !userError)) {
       return <FullPageLoading/>
     } else if(userError){
       return <ErrorPage message={userError}/>

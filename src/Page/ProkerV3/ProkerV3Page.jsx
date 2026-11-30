@@ -371,41 +371,46 @@ export default function ProkerV3Page() {
   }, [user, unitOptions, positionYear, curRole]);
 
   // Fetch Jadwal Proker V3 Status Check (Mendukung spesifik unit / global)
+  const jadwalTargetYear =
+    selectedTahun && selectedTahun !== "all"
+      ? String(selectedTahun)
+      : String(positionYear || "2027");
+  const jadwalTargetUnitId =
+    selectedUnit && selectedUnit !== "all" && selectedUnit !== "none"
+      ? String(selectedUnit)
+      : String(userUnitData?.id || "");
+
   useEffect(() => {
+    let cancel = false;
     const fetchJadwalStatus = async () => {
-      const targetYear =
-        selectedTahun && selectedTahun !== "all"
-          ? selectedTahun
-          : positionYear || "2027";
-      if (!targetYear || targetYear === "all") {
+      if (!jadwalTargetYear || jadwalTargetYear === "all") {
         setJadwalStatus(null);
         return;
       }
       setLoadingJadwalStatus(true);
       try {
-        const targetUnitId =
-          selectedUnit && selectedUnit !== "all"
-            ? selectedUnit
-            : userUnitData?.id || "";
-        const unitParam = targetUnitId ? `&id_fakultas_unit=${targetUnitId}` : "";
+        const unitParam = jadwalTargetUnitId
+          ? `&id_fakultas_unit=${encodeURIComponent(jadwalTargetUnitId)}`
+          : "";
         const res = await apiClient.get(
-          `/proker_v3/jadwal_status?tahun=${targetYear}${unitParam}`,
+          `/proker_v3/jadwal_status?tahun=${encodeURIComponent(jadwalTargetYear)}${unitParam}`,
         );
-        setJadwalStatus(res?.data || null);
+        if (!cancel) setJadwalStatus(res?.data || null);
       } catch (err) {
         console.error("Gagal memeriksa jadwal proker:", err);
       } finally {
-        setLoadingJadwalStatus(false);
+        if (!cancel) setLoadingJadwalStatus(false);
       }
     };
 
     fetchJadwalStatus();
-  }, [selectedTahun, positionYear, selectedUnit, userUnitData]);
+    return () => {
+      cancel = true;
+    };
+  }, [jadwalTargetYear, jadwalTargetUnitId]);
 
-  // Fetch pengaturan tanggal aktif Proker Batal
-  useEffect(() => {
-    let cancel = false;
-    let targetUnitUuid = "";
+  // Fetch pengaturan tanggal aktif Proker Batal (bergantung pada UUID target agar tidak duplikat saat unitOptions selesai dimuat)
+  const prokerBatalUnitUuid = useMemo(() => {
     if (selectedUnit && selectedUnit !== "all" && selectedUnit !== "none") {
       const foundInOptions = unitOptions.find(
         (u) =>
@@ -416,22 +421,20 @@ export default function ProkerV3Page() {
         foundInOptions?.uuid ||
         (isValidUuid(selectedUnitObj?.uuid) ? selectedUnitObj.uuid : "") ||
         (isValidUuid(selectedUnit) ? selectedUnit : "");
-
-      if (isValidUuid(candUuid)) {
-        targetUnitUuid = candUuid;
-      }
-    } else {
-      const candUuid =
-        userUnitData?.uuid ||
-        user?.uuid_fakultas_unit ||
-        user?.UuidFakultasUnit ||
-        "";
-      if (isValidUuid(candUuid)) {
-        targetUnitUuid = candUuid;
-      }
+      return isValidUuid(candUuid) ? candUuid : "";
     }
-    const unitParam = isValidUuid(targetUnitUuid)
-      ? `?unit_uuid=${encodeURIComponent(targetUnitUuid)}`
+    const candUuid =
+      userUnitData?.uuid ||
+      user?.uuid_fakultas_unit ||
+      user?.UuidFakultasUnit ||
+      "";
+    return isValidUuid(candUuid) ? candUuid : "";
+  }, [selectedUnit, selectedUnitObj?.uuid, userUnitData?.uuid, unitOptions, user?.uuid_fakultas_unit, user?.UuidFakultasUnit]);
+
+  useEffect(() => {
+    let cancel = false;
+    const unitParam = prokerBatalUnitUuid
+      ? `?unit_uuid=${encodeURIComponent(prokerBatalUnitUuid)}`
       : "";
     apiClient
       .get(`/settings/proker-batal${unitParam}`)
@@ -444,7 +447,7 @@ export default function ProkerV3Page() {
     return () => {
       cancel = true;
     };
-  }, [selectedUnit, selectedUnitObj, userUnitData, unitOptions, user]);
+  }, [prokerBatalUnitUuid]);
 
   const userTargetName =
     userUnitData?.raw_nama ||

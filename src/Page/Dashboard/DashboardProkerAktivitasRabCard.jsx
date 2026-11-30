@@ -58,6 +58,7 @@ export default function DashboardProkerAktivitasRabCard({ currentYear }) {
   const [isUnitDropdownOpen, setIsUnitDropdownOpen] = useState(false);
   const [unitSearch, setUnitSearch] = useState("");
   const dropdownRef = useRef(null);
+  const hasMountedSearchRef = useRef(false);
 
   // Close dropdown when clicked outside
   useEffect(() => {
@@ -107,8 +108,12 @@ export default function DashboardProkerAktivitasRabCard({ currentYear }) {
     fetchData();
   }, [selectedYear, selectedUnit]);
 
-  // Handle Search on Enter or debounce
+  // Handle Search debounce (skip initial mount agar tidak menduplikasi fetch awal)
   useEffect(() => {
+    if (!hasMountedSearchRef.current) {
+      hasMountedSearchRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchData();
     }, 350);

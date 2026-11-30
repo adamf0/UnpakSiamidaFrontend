@@ -63,6 +63,7 @@ const ChangeLevelModal = ({
       setInternalUnitOptions(unitOptions);
       return;
     }
+    if (!open) return;
     let cancel = false;
     apiClient
       .get("/fakultasunits?mode=all&include_hidden=true")
@@ -75,7 +76,7 @@ const ChangeLevelModal = ({
     return () => {
       cancel = true;
     };
-  }, [unitOptions]);
+  }, [unitOptions, open]);
 
   const effectiveUnitOptions =
     Array.isArray(unitOptions) && unitOptions.length > 0

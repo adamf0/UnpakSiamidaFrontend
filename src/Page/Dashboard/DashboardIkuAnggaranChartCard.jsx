@@ -77,6 +77,7 @@ import {
   Eye,
   Check,
   Calendar,
+  RefreshCw,
 } from "lucide-react";
 
 // ==========================================
@@ -448,7 +449,8 @@ export default function DashboardIkuAnggaranChartCard({
   const [ribbonPaths, setRibbonPaths] = useState([]);
 
   // Data Riil Database untuk Diagram Alir Sankey & Eksekutif Dashboard
-  const [dbSankeyDataset, setDbSankeyDataset] = useState(null);
+  // Pisahkan fetch (hanya bergantung pada selectedYear) dan transformasi (useMemo) agar tidak re-fetch saat realFakultasUnits masuk
+  const [rawSankeyPayload, setRawSankeyPayload] = useState(null);
   const [isSankeyLoading, setIsSankeyLoading] = useState(false);
 
   useEffect(() => {
@@ -476,7 +478,7 @@ export default function DashboardIkuAnggaranChartCard({
             ? masterIkuRes.value.data
             : [];
 
-        let sankeyUnits = realFakultasUnits;
+        let fallbackUnits = [];
 
         // Fallback ke /dashboard/sankey jika /proker_v3/dashboard_monitoring gagal/terbatas (mis. role anggaran)
         if (monitoringRes.status !== "fulfilled") {
@@ -487,14 +489,14 @@ export default function DashboardIkuAnggaranChartCard({
             if (Array.isArray(sankeyRes?.data?.monitoring)) {
               monitoringProkers = sankeyRes.data.monitoring;
             }
-            if (masterIkus.length === 0 && Array.isArray(sankeyRes?.data?.master_ikus)) {
+            if (
+              masterIkus.length === 0 &&
+              Array.isArray(sankeyRes?.data?.master_ikus)
+            ) {
               masterIkus = sankeyRes.data.master_ikus;
             }
-            if (
-              (!Array.isArray(sankeyUnits) || sankeyUnits.length === 0) &&
-              Array.isArray(sankeyRes?.data?.fakultas_unit)
-            ) {
-              sankeyUnits = sankeyRes.data.fakultas_unit;
+            if (Array.isArray(sankeyRes?.data?.fakultas_unit)) {
+              fallbackUnits = sankeyRes.data.fakultas_unit;
             }
           } catch {
             // Biarkan empty live dataset
@@ -502,14 +504,12 @@ export default function DashboardIkuAnggaranChartCard({
         }
 
         if (active) {
-          const transformed = transformMonitoringToSankeyData({
-            monitoringData: monitoringProkers,
+          setRawSankeyPayload({
+            monitoringProkers,
             masterIkus,
-            fakultasUnits: sankeyUnits,
-            selectedYear,
+            fallbackUnits,
+            year: selectedYear,
           });
-
-          setDbSankeyDataset(transformed);
         }
       } catch (err) {
         console.warn("Gagal memuat data riil database untuk Sankey:", err);
@@ -523,7 +523,21 @@ export default function DashboardIkuAnggaranChartCard({
     return () => {
       active = false;
     };
-  }, [selectedYear, realFakultasUnits]);
+  }, [selectedYear]);
+
+  const dbSankeyDataset = useMemo(() => {
+    if (!rawSankeyPayload) return null;
+    const unitsForTransform =
+      Array.isArray(realFakultasUnits) && realFakultasUnits.length > 0
+        ? realFakultasUnits
+        : rawSankeyPayload.fallbackUnits;
+    return transformMonitoringToSankeyData({
+      monitoringData: rawSankeyPayload.monitoringProkers,
+      masterIkus: rawSankeyPayload.masterIkus,
+      fakultasUnits: unitsForTransform,
+      selectedYear: rawSankeyPayload.year || selectedYear,
+    });
+  }, [rawSankeyPayload, realFakultasUnits, selectedYear]);
 
   // Dataset kosong live (hindari flash data mock statis sebelum API selesai)
   const emptyLiveDataset = useMemo(
@@ -1069,7 +1083,8 @@ export default function DashboardIkuAnggaranChartCard({
       ).toLowerCase();
       const optLegacy =
         selectedOpt?.legacyId || getUnitMockAlias(selectedOpt) || "";
-      const isProdiOpt = String(selectedOpt?.type || "").toLowerCase() === "prodi";
+      const isProdiOpt =
+        String(selectedOpt?.type || "").toLowerCase() === "prodi";
       const optRawIdStr = selectedOpt?.rawId ? String(selectedOpt.rawId) : "";
       const optProdiPrefixed = optRawIdStr ? `prodi-${optRawIdStr}` : "";
 
@@ -2158,7 +2173,9 @@ export default function DashboardIkuAnggaranChartCard({
                         </div>
                         {chain.rincian &&
                           chain.rincian.trim().toLowerCase() !==
-                            (chain.aktivitasNama || "").trim().toLowerCase() && (
+                            (chain.aktivitasNama || "")
+                              .trim()
+                              .toLowerCase() && (
                             <div className="text-xs text-gray-500 font-medium mt-0.5">
                               Rincian: {chain.rincian}
                             </div>
@@ -2181,7 +2198,6 @@ export default function DashboardIkuAnggaranChartCard({
                                 <span className="font-semibold text-gray-700">
                                   Pagu: {formatRupiah(chain.anggaran)}
                                 </span>
-
                               </span>
                             ) : (
                               <span>Pagu: {formatRupiah(chain.anggaran)}</span>
@@ -2397,10 +2413,15 @@ export default function DashboardIkuAnggaranChartCard({
                                   {boundary.unitFakultas && (
                                     <div className="text-right text-xs">
                                       <div className="font-bold text-indigo-950">
-                                        {formatRupiah(boundary.unitFakultas.serapan || 0)}
+                                        {formatRupiah(
+                                          boundary.unitFakultas.serapan || 0,
+                                        )}
                                       </div>
                                       <div className="text-[11px] text-indigo-700">
-                                        Pagu: {formatRupiah(boundary.unitFakultas.pagu || 0)}
+                                        Pagu:{" "}
+                                        {formatRupiah(
+                                          boundary.unitFakultas.pagu || 0,
+                                        )}
                                       </div>
                                     </div>
                                   )}
@@ -2468,7 +2489,9 @@ export default function DashboardIkuAnggaranChartCard({
                                         >
                                           <div className="text-xs font-bold text-indigo-900 flex items-center justify-between gap-2">
                                             <div className="flex items-center gap-1.5">
-                                              <span>Program Kerja Fakultas:</span>
+                                              <span>
+                                                Program Kerja Fakultas:
+                                              </span>
                                               <span className="font-semibold text-gray-800">
                                                 {group.namaProker}
                                               </span>
@@ -2486,7 +2509,9 @@ export default function DashboardIkuAnggaranChartCard({
                                               "Aktivitas";
                                             const rincianDetail =
                                               keg.rincian &&
-                                              keg.rincian.trim().toLowerCase() !==
+                                              keg.rincian
+                                                .trim()
+                                                .toLowerCase() !==
                                                 aktName.trim().toLowerCase()
                                                 ? keg.rincian
                                                 : null;
@@ -2518,7 +2543,9 @@ export default function DashboardIkuAnggaranChartCard({
                                                 <div className="flex items-center gap-3 shrink-0">
                                                   <div className="text-right">
                                                     <div className="font-bold text-gray-800">
-                                                      {formatRupiah(keg.realisasi)}
+                                                      {formatRupiah(
+                                                        keg.realisasi,
+                                                      )}
                                                     </div>
                                                     <div className="text-[10px] text-gray-500">
                                                       {keg.isAnggaranRevised ? (
@@ -2545,7 +2572,8 @@ export default function DashboardIkuAnggaranChartCard({
                                                   </div>
                                                   <span
                                                     className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                                                      keg.status === "Terlaksana"
+                                                      keg.status ===
+                                                      "Terlaksana"
                                                         ? "bg-emerald-100 text-emerald-800"
                                                         : keg.status === "Draf"
                                                           ? "bg-gray-100 text-gray-700"
@@ -2596,7 +2624,8 @@ export default function DashboardIkuAnggaranChartCard({
                                       boundaryStatusFilter === "all"
                                         ? prodi.pagu
                                         : prodiKegiatans.reduce(
-                                            (s, k) => s + (Number(k.anggaran) || 0),
+                                            (s, k) =>
+                                              s + (Number(k.anggaran) || 0),
                                             0,
                                           );
                                     const prodiSerapan =
@@ -2610,7 +2639,8 @@ export default function DashboardIkuAnggaranChartCard({
 
                                     const prodiProkerGroupsMap = new Map();
                                     prodiKegiatans.forEach((keg) => {
-                                      const pId = keg.prokerId || "proker-prodi";
+                                      const pId =
+                                        keg.prokerId || "proker-prodi";
                                       if (!prodiProkerGroupsMap.has(pId)) {
                                         const pObj = scopedDataset.prokers.find(
                                           (p) => p.id === pId,
@@ -2856,9 +2886,7 @@ export default function DashboardIkuAnggaranChartCard({
                                             "Aktivitas Kegiatan";
                                           const rincianDetail =
                                             keg.rincian &&
-                                            keg.rincian
-                                              .trim()
-                                              .toLowerCase() !==
+                                            keg.rincian.trim().toLowerCase() !==
                                               aktName.trim().toLowerCase()
                                               ? keg.rincian
                                               : null;
@@ -2912,7 +2940,6 @@ export default function DashboardIkuAnggaranChartCard({
                                                         {formatRupiah(
                                                           keg.anggaran,
                                                         )}
-
                                                       </span>
                                                     ) : (
                                                       <span>
@@ -3174,7 +3201,7 @@ export default function DashboardIkuAnggaranChartCard({
                                 : "Langsung ➔"}
                             </span>
                           </div>
-                          <div className="text-xs font-bold text-gray-900 line-clamp-2">
+                          <div className="text-xs font-bold text-gray-900">
                             {r.nama}
                           </div>
                           <div className="text-[11px] font-medium text-gray-500">
@@ -3263,20 +3290,21 @@ export default function DashboardIkuAnggaranChartCard({
                               <span className="text-xs font-bold text-sky-700">
                                 {ind.kode}
                               </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span
-                                  className="text-[10px] font-medium text-gray-400 truncate max-w-[80px]"
-                                  title={ind.standar}
-                                >
-                                  {ind.standar}
-                                </span>
-                                <span className="text-[10px] text-gray-400 font-medium">
-                                  {indPct}%
-                                </span>
-                              </div>
+
+                              <span className="text-[10px] text-gray-400 font-medium">
+                                {indPct}%
+                              </span>
                             </div>
+
+                            <span
+                              className="text-[10px] font-medium text-gray-400 truncate max-w-[80px]"
+                              title={ind.standar}
+                            >
+                              {ind.standar}
+                            </span>
+
                             <div
-                              className="text-xs font-bold text-gray-900 line-clamp-2"
+                              className="text-xs font-bold text-gray-900"
                               title={ind.nama}
                             >
                               {ind.nama}
@@ -3384,7 +3412,7 @@ export default function DashboardIkuAnggaranChartCard({
                           >
                             <div className="flex items-start justify-between gap-1.5">
                               <div
-                                className="text-xs font-bold text-indigo-700 line-clamp-2"
+                                className="text-xs font-bold text-indigo-700"
                                 title={p.namaProker}
                               >
                                 {p.namaProker}
@@ -3437,7 +3465,7 @@ export default function DashboardIkuAnggaranChartCard({
                           >
                             <div className="flex items-start justify-between gap-1.5">
                               <div
-                                className="text-xs font-bold text-violet-700 line-clamp-2"
+                                className="text-xs font-bold text-violet-700"
                                 title={a.namaAktivitas}
                               >
                                 {a.namaAktivitas}
@@ -3506,7 +3534,7 @@ export default function DashboardIkuAnggaranChartCard({
                             </span>
                           </div>
                           <div
-                            className="text-xs font-medium text-gray-800 line-clamp-2"
+                            className="text-xs font-medium text-gray-800"
                             title={k.namaAktivitas || k.namaKegiatan || k.nama}
                           >
                             {k.namaAktivitas || k.namaKegiatan || k.nama}
@@ -3521,7 +3549,6 @@ export default function DashboardIkuAnggaranChartCard({
                                   </span>
                                 )}
                                 {formatRupiah(k.anggaran)}
-
                               </span>
                             </div>
                             <div className="flex justify-between text-emerald-700 font-semibold">
@@ -3707,9 +3734,7 @@ export default function DashboardIkuAnggaranChartCard({
                                       {formatRupiah(keg.anggaran)}
                                     </span>
                                   ) : (
-                                    <span>
-                                      {formatRupiah(keg.anggaran)}
-                                    </span>
+                                    <span>{formatRupiah(keg.anggaran)}</span>
                                   )}
                                 </div>
                               </div>
@@ -3852,17 +3877,18 @@ export default function DashboardIkuAnggaranChartCard({
 
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="p-2.5 bg-slate-50 rounded-xl border border-gray-200">
-                      <span className="text-gray-500 text-[10px]">
-                        RAB:
-                      </span>
+                      <span className="text-gray-500 text-[10px]">RAB:</span>
                       <div className="flex flex-col font-bold text-gray-900 mt-0.5">
                         {selectedKegiatanDetail?.isAnggaranRevised && (
                           <span className="line-through text-gray-400 font-normal mr-1.5 text-xs">
-                            {formatRupiah(selectedKegiatanDetail.anggaranPengajuan)}
+                            {formatRupiah(
+                              selectedKegiatanDetail.anggaranPengajuan,
+                            )}
                           </span>
                         )}
-                        <span>{formatRupiah(selectedKegiatanDetail?.anggaran)}</span>
-
+                        <span>
+                          {formatRupiah(selectedKegiatanDetail?.anggaran)}
+                        </span>
                       </div>
                     </div>
                     <div className="p-2.5 bg-slate-50 rounded-xl border border-gray-200">
@@ -3888,7 +3914,8 @@ export default function DashboardIkuAnggaranChartCard({
                       <div className="flex items-center justify-between text-xs font-bold text-gray-800">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                          Evaluasi Per Tanggal RK ({detailTimelines.length} Tahapan):
+                          Evaluasi Per Tanggal RK ({detailTimelines.length}{" "}
+                          Tahapan):
                         </span>
                       </div>
 

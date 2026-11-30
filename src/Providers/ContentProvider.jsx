@@ -70,8 +70,9 @@ export const ContentProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    if (!user?.uuid) return;
     fetchYears();
-  }, [user]);
+  }, [user?.uuid]);
 
   // Gabungkan tahun dari server dan tahun dari penugasan ABAC (user.extra_role)
   const availableYears = useMemo(() => {
