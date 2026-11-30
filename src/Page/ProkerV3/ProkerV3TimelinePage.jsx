@@ -568,7 +568,7 @@ export default function ProkerV3TimelinePage() {
       } else if (s === "ditolak") {
         statusType = "gagal";
         mainText = "DITOLAK";
-        topHeader = `✖ AUDITOR ${roleCode} ✖`;
+        topHeader = ` AUDITOR ${roleCode} `;
         bottomSub = note
           ? note.length > 20
             ? note.slice(0, 18) + "..."
@@ -577,7 +577,7 @@ export default function ProkerV3TimelinePage() {
       } else if (s === "revisi") {
         statusType = "gagal";
         mainText = "REVISI";
-        topHeader = `✖ AUDITOR ${roleCode} ✖`;
+        topHeader = ` AUDITOR ${roleCode} `;
         bottomSub = note
           ? note.length > 20
             ? note.slice(0, 18) + "..."

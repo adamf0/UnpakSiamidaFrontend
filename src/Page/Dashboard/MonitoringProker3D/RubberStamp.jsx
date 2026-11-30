@@ -126,7 +126,7 @@ export default function RubberStamp({
         >
           <div className="flex items-center gap-1 opacity-90">
             <span className={isSm ? "text-[6.5px]" : isLg ? "text-[8.5px] sm:text-[9.5px]" : "text-[7.5px]"}>
-              {headerText || "✖ TIM AUDITOR DOKUMEN ✖"}
+              {headerText || " TIM AUDITOR DOKUMEN "}
             </span>
           </div>
 

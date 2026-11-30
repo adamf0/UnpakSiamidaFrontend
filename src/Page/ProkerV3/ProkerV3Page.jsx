@@ -3315,6 +3315,37 @@ export default function ProkerV3Page() {
           );
         }
 
+        const renderNumberedNotes = (rawText, titleClass) => {
+          const items = String(rawText || "")
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+          if (items.length === 0) return null;
+          return (
+            <ol className="list-decimal list-outside pl-3.5 space-y-1 leading-snug">
+              {items.map((line, idx) => {
+                const colonIdx = line.indexOf(": ");
+                return (
+                  <li key={idx} className="break-words">
+                    {colonIdx > 0 ? (
+                      <>
+                        <span className={`font-semibold not-italic ${titleClass}`}>
+                          {line.slice(0, colonIdx)}:{" "}
+                        </span>
+                        <span className="italic">
+                          {line.slice(colonIdx + 2)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="italic">{line}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          );
+        };
+
         return (
           <div className="flex flex-col gap-2 items-start w-full">
             <div className="flex flex-col gap-1 items-start w-full">
@@ -3324,17 +3355,15 @@ export default function ProkerV3Page() {
               </div>
               {isUpmRejected && catatanVerif && (
                 <div
-                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[220px] shadow-2xs"
+                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
                   title={`Catatan Penolakan UPM: ${catatanVerif}`}
                 >
                   <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                  <div className="flex flex-col gap-0.5 min-w-0">
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span className="font-bold text-rose-700 text-[9px] uppercase tracking-wider">
                       Catatan UPM:
                     </span>
-                    <span className="italic break-words">
-                      "{catatanVerif}"
-                    </span>
+                    {renderNumberedNotes(catatanVerif, "text-rose-950")}
                   </div>
                 </div>
               )}
@@ -3344,17 +3373,15 @@ export default function ProkerV3Page() {
                 sMain === "revisi") &&
                 catatanVerif && (
                 <div
-                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[10px] leading-tight w-full max-w-[220px] shadow-2xs"
+                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
                   title={`Catatan Evaluator: ${catatanVerif}`}
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="flex flex-col gap-0.5 min-w-0">
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span className="font-bold text-amber-700 text-[9px] uppercase tracking-wider">
                       Catatan Evaluator:
                     </span>
-                    <span className="italic line-clamp-3 break-words">
-                      "{catatanVerif}"
-                    </span>
+                    {renderNumberedNotes(catatanVerif, "text-amber-950")}
                   </div>
                 </div>
               )}
@@ -3364,17 +3391,15 @@ export default function ProkerV3Page() {
               {badgeAnggaran}
               {isAnggaranRejected && catatanAngg && (
                 <div
-                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[220px] shadow-2xs"
+                  className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
                   title={`Catatan Penolakan Anggaran: ${catatanAngg}`}
                 >
                   <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                  <div className="flex flex-col gap-0.5 min-w-0">
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span className="font-bold text-rose-700 text-[9px] uppercase tracking-wider">
                       Catatan Anggaran:
                     </span>
-                    <span className="italic line-clamp-3 break-words">
-                      "{catatanAngg}"
-                    </span>
+                    {renderNumberedNotes(catatanAngg, "text-rose-950")}
                   </div>
                 </div>
               )}

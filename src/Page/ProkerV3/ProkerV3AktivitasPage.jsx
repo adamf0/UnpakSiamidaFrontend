@@ -2594,7 +2594,7 @@ export default function ProkerV3AktivitasPage() {
     ) {
       statusType = "gagal";
       mainText = "DITOLAK";
-      headerText = "✖ TIM EVALUATOR ✖";
+      headerText = " TIM EVALUATOR ";
       subText =
         proker?.CatatanVerifikator ||
         proker?.CatatanPenolakan ||
@@ -2602,7 +2602,7 @@ export default function ProkerV3AktivitasPage() {
     } else if (sVerif.includes("revisi") || sMain === "revisi") {
       statusType = "gagal";
       mainText = "REVISI";
-      headerText = "✖ TIM EVALUATOR ✖";
+      headerText = " TIM EVALUATOR ";
       subText =
         proker?.CatatanVerifikator ||
         proker?.CatatanPenolakan ||
@@ -2672,7 +2672,7 @@ export default function ProkerV3AktivitasPage() {
     } else if (sAngg.includes("ditolak")) {
       statusType = "gagal";
       mainText = "DITOLAK";
-      headerText = "✖ TIM ANGGARAN ✖";
+      headerText = " TIM ANGGARAN ";
       subText =
         proker?.CatatanAnggaran ||
         proker?.CatatanPenolakan ||
@@ -2680,7 +2680,7 @@ export default function ProkerV3AktivitasPage() {
     } else if (sAngg.includes("revisi")) {
       statusType = "gagal";
       mainText = "REVISI";
-      headerText = "✖ TIM ANGGARAN ✖";
+      headerText = " TIM ANGGARAN ";
       subText =
         proker?.CatatanAnggaran ||
         proker?.CatatanPenolakan ||
@@ -2751,7 +2751,7 @@ export default function ProkerV3AktivitasPage() {
     } else if (s === "ditolak") {
       statusType = "gagal";
       mainText = "DITOLAK";
-      topHeader = `✖ AUDITOR ${roleCode} ✖`;
+      topHeader = ` AUDITOR ${roleCode} `;
       bottomSub = note
         ? note.length > 20
           ? note.slice(0, 18) + "..."
@@ -2760,7 +2760,7 @@ export default function ProkerV3AktivitasPage() {
     } else if (s === "revisi") {
       statusType = "gagal";
       mainText = "REVISI";
-      topHeader = `✖ AUDITOR ${roleCode} ✖`;
+      topHeader = ` AUDITOR ${roleCode} `;
       bottomSub = note
         ? note.length > 20
           ? note.slice(0, 18) + "..."
