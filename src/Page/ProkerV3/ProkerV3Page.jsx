@@ -255,8 +255,11 @@ export default function ProkerV3Page() {
   );
 
   const handleTabChange = (newTab) => {
+    if (newTab === activeTab) {
+      tableRef.current?.reload?.({ resetPage: true });
+      return;
+    }
     setActiveTab(newTab);
-    tableRef.current?.reload?.({ resetPage: true });
   };
 
   // Jadwal Proker V3 Status Check

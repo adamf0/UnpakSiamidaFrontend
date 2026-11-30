@@ -63,11 +63,12 @@ const RemoteTable = forwardRef(function RemoteTable(
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!isManual);
 
   const [openAction, setOpenAction] = useState(null);
 
   const abortRef = useRef(null);
+  const prevEndpointRef = useRef(endpoint);
   const actionRef = useRef(null);
   const selectAllRef = useRef(null);
 
@@ -153,6 +154,8 @@ const RemoteTable = forwardRef(function RemoteTable(
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const isStale = () =>
+      controller.signal.aborted || abortRef.current !== controller;
 
     setLoading(true);
     setError(null);
@@ -232,6 +235,8 @@ const RemoteTable = forwardRef(function RemoteTable(
         headers: headers,
       });
 
+      if (isStale()) return;
+
       if (!res.ok) {
         setRows([]);
         setAllRows([]);
@@ -251,6 +256,7 @@ const RemoteTable = forwardRef(function RemoteTable(
       /* ===== SERVER PAGING / ALL ===== */
       if (mode === "paging" || mode === "all") {
         const json = await res.json();
+        if (isStale()) return;
         const rawData = json?.data ?? json?.Data ?? (Array.isArray(json) ? json : []);
         const items = Array.isArray(rawData) ? rawData : [];
         const adapted = applyAdapter(items);
@@ -298,11 +304,13 @@ const RemoteTable = forwardRef(function RemoteTable(
         }
       }
 
+      if (isStale()) return;
+
       const adapted = applyAdapter(streamData || []);
       setAllRows(adapted);
       setTotal(adapted.length);
     } catch (err) {
-      if (err.name === "AbortError") {
+      if (err.name === "AbortError" || isStale()) {
         // Request dibatalkan dengan normal (re-render / query superseded), abaikan
         return;
       }
@@ -321,7 +329,10 @@ const RemoteTable = forwardRef(function RemoteTable(
         onError(normalizedError);
       }
     } finally {
-      setLoading(false);
+      // Hanya matikan loading jika request ini tidak dibatalkan dan masih menjadi request aktif terbaru
+      if (!controller.signal.aborted && abortRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -330,7 +341,11 @@ const RemoteTable = forwardRef(function RemoteTable(
   ========================== */
   useImperativeHandle(ref, () => ({
     reload: ({ resetPage = false } = {}) => {
-      if (resetPage) setPage(1);
+      if (resetPage && !isAllMode && page !== 1) {
+        setLoading(true);
+        setPage(1);
+        return;
+      }
       loadData();
     },
     reset: () => {
@@ -347,6 +362,14 @@ const RemoteTable = forwardRef(function RemoteTable(
      AUTO FETCH
   ========================== */
   useEffect(() => {
+    if (prevEndpointRef.current !== endpoint) {
+      prevEndpointRef.current = endpoint;
+      if (!isAllMode && page !== 1) {
+        setLoading(true);
+        setPage(1);
+        return;
+      }
+    }
     loadData();
     return () => abortRef.current?.abort();
   }, [
