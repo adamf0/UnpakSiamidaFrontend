@@ -2978,23 +2978,77 @@ export default function ProkerV3AktivitasPage() {
                 prokerStatusClean.includes("ditolak")) &&
                 (proker?.CatatanVerifikator ||
                   proker?.CatatanAnggaran ||
-                  proker?.CatatanPenolakan) && (
-                  <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs shadow-2xs">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-bold text-rose-800 text-[10px] uppercase tracking-wider">
-                        Catatan Penolakan Program Kerja:
-                      </span>
-                      <p className="italic text-rose-700">
-                        "
-                        {proker.CatatanVerifikator ||
-                          proker.CatatanAnggaran ||
-                          proker.CatatanPenolakan}
-                        "
-                      </p>
+                  proker?.CatatanPenolakan) &&
+                (() => {
+                  const activityNotes =
+                    proker?.CatatanVerifikator && Array.isArray(activities)
+                      ? activities
+                          .filter((act) => !(act.IsBatal || act.is_batal))
+                          .map((act) => ({
+                            title: String(
+                              act.Aktivitas || act.aktivitas || "",
+                            ).trim(),
+                            note: String(
+                              act.CatatanVerifikator ||
+                                act.catatan_verifikator ||
+                                act.CatatanEvaluator ||
+                                act.catatan_evaluator ||
+                                "",
+                            ).trim(),
+                          }))
+                          .filter((item) => item.note !== "")
+                      : [];
+
+                  const fallbackRaw =
+                    proker.CatatanVerifikator ||
+                    proker.CatatanAnggaran ||
+                    proker.CatatanPenolakan ||
+                    "";
+                  const noteItems =
+                    activityNotes.length > 0
+                      ? activityNotes
+                      : fallbackRaw
+                          .split(/\r?\n/)
+                          .map((line) => line.trim())
+                          .filter(Boolean)
+                          .map((line) => {
+                            const colonIdx = line.indexOf(": ");
+                            if (colonIdx > 0) {
+                              return {
+                                title: line.slice(0, colonIdx).trim(),
+                                note: line.slice(colonIdx + 2).trim(),
+                              };
+                            }
+                            return { title: "", note: line };
+                          });
+
+                  if (noteItems.length === 0) return null;
+
+                  return (
+                    <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs shadow-2xs">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <div className="flex flex-col gap-1 min-w-0 flex-1">
+                        <span className="font-bold text-rose-800 text-[10px] uppercase tracking-wider">
+                          Catatan Penolakan Program Kerja:
+                        </span>
+                        <ol className="list-decimal list-outside pl-4 space-y-1 text-rose-700 leading-relaxed">
+                          {noteItems.map((item, idx) => (
+                            <li key={idx} className="break-words">
+                              {item.title && (
+                                <span className="font-semibold text-rose-900">
+                                  {item.title}:{" "}
+                                </span>
+                              )}
+                              <span className="italic whitespace-pre-line">
+                                {item.note}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
               <div>
                 <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 leading-snug">
