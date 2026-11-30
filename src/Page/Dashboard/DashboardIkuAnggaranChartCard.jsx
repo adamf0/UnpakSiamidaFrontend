@@ -1249,15 +1249,6 @@ export default function DashboardIkuAnggaranChartCard({
               <button
                 type="button"
                 aria-pressed={isUnitFilterActive}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleBoundaryUnitFilter(unitRef);
-                }}
-                title={
-                  isUnitFilterActive
-                    ? `Hapus filter ${unitNama}`
-                    : `Filter berdasarkan ${unitNama}`
-                }
                 className={`inline-flex items-center gap-1 min-h-6 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
                   isUnitFilterActive
                     ? "bg-indigo-600 text-white border-indigo-600"
@@ -2836,15 +2827,36 @@ export default function DashboardIkuAnggaranChartCard({
                                 </div>
                               </div>
 
-                              {boundary.unitList &&
-                                boundary.unitList.length > 0 && (
+                              {(() => {
+                                const facultySelfUnit = {
+                                  id: boundary.uuid || boundary.id,
+                                  rawId:
+                                    boundary.rawId != null
+                                      ? String(boundary.rawId)
+                                      : null,
+                                  uuid: boundary.uuid || null,
+                                  nama: String(boundary.nama || "").trim(),
+                                };
+                                const facultyFilterUnits = [
+                                  ...(facultySelfUnit.nama &&
+                                  !(boundary.unitList || []).some((u) =>
+                                    isSameBoundaryUnit(u, facultySelfUnit),
+                                  )
+                                    ? [facultySelfUnit]
+                                    : []),
+                                  ...(boundary.unitList || []),
+                                ];
+                                if (facultyFilterUnits.length === 0) {
+                                  return null;
+                                }
+                                return (
                                   <div className="space-y-1.5">
                                     <div className="text-[11px] font-semibold text-indigo-900">
                                       Unit Kerja di Bawah{" "}
                                       {boundary.namaSingkat || boundary.nama}:
                                     </div>
                                     <div className="flex flex-wrap gap-1.5">
-                                      {boundary.unitList.map((u) => {
+                                      {facultyFilterUnits.map((u) => {
                                         const isSubUnitSelected = Boolean(
                                           boundaryUnitFilter &&
                                             isSameBoundaryUnit(
@@ -2877,7 +2889,8 @@ export default function DashboardIkuAnggaranChartCard({
                                       })}
                                     </div>
                                   </div>
-                                )}
+                                );
+                              })()}
 
                               {/* Proker Tingkat Fakultas (dikelompokkan per Program Kerja & Aktivitas unik) */}
                               {facultyUnitKegiatans.length === 0 &&
