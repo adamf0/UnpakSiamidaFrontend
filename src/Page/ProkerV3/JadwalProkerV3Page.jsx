@@ -107,6 +107,12 @@ export default function JadwalProkerV3Page() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
 
+  // Bulk selection & parallel delete state
+  const [selectedUuids, setSelectedUuids] = useState([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const selectAllRef = useRef(null);
+
   // Fetch unit options
   const fetchUnitOptions = useCallback(async () => {
     try {
@@ -169,6 +175,59 @@ export default function JadwalProkerV3Page() {
       );
     });
   }, [jadwalList, searchQuery, filterUnitType]);
+
+  // Selection helpers (berdasarkan baris yang tampil saat ini)
+  const visibleUuids = useMemo(
+    () =>
+      filteredList
+        .map((item) => item.uuid ?? item.UUID)
+        .filter((u) => u != null && u !== ""),
+    [filteredList],
+  );
+
+  useEffect(() => {
+    const validSet = new Set(
+      jadwalList
+        .map((item) => item.uuid ?? item.UUID)
+        .filter((u) => u != null && u !== ""),
+    );
+    setSelectedUuids((prev) => {
+      const next = prev.filter((u) => validSet.has(u));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [jadwalList]);
+
+  const selectedVisibleCount = useMemo(
+    () => visibleUuids.filter((u) => selectedUuids.includes(u)).length,
+    [visibleUuids, selectedUuids],
+  );
+  const isAllVisibleSelected =
+    visibleUuids.length > 0 && selectedVisibleCount === visibleUuids.length;
+  const isSomeVisibleSelected =
+    selectedVisibleCount > 0 && selectedVisibleCount < visibleUuids.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = isSomeVisibleSelected;
+    }
+  }, [isSomeVisibleSelected]);
+
+  const handleToggleSelectAll = () => {
+    if (visibleUuids.length === 0) return;
+    if (isAllVisibleSelected) {
+      const visibleSet = new Set(visibleUuids);
+      setSelectedUuids((prev) => prev.filter((u) => !visibleSet.has(u)));
+    } else {
+      setSelectedUuids((prev) => Array.from(new Set([...prev, ...visibleUuids])));
+    }
+  };
+
+  const handleToggleSelectRow = (uuid) => {
+    if (!uuid) return;
+    setSelectedUuids((prev) =>
+      prev.includes(uuid) ? prev.filter((u) => u !== uuid) : [...prev, uuid],
+    );
+  };
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -364,6 +423,47 @@ export default function JadwalProkerV3Page() {
     }
   };
 
+  // Parallel bulk delete via existing DELETE /proker_v3/jadwal/:uuid endpoint
+  const handleConfirmBulkDelete = async () => {
+    if (!isAdmin) {
+      addToast("warning", "Akses ditolak: Hanya admin yang dapat menghapus jadwal");
+      return;
+    }
+    if (selectedUuids.length === 0 || bulkDeleting) return;
+    setBulkDeleting(true);
+    try {
+      const targets = [...selectedUuids];
+      const results = await Promise.allSettled(
+        targets.map((uuid) => apiClient.delete(`/proker_v3/jadwal/${uuid}`)),
+      );
+      const failedUuids = [];
+      results.forEach((r, idx) => {
+        if (r.status === "rejected") failedUuids.push(targets[idx]);
+      });
+      const successCount = targets.length - failedUuids.length;
+
+      if (failedUuids.length === 0) {
+        addToast(
+          "success",
+          `${successCount} jadwal program kerja berhasil dihapus`,
+        );
+      } else if (successCount > 0) {
+        addToast(
+          "warning",
+          `${successCount} jadwal berhasil dihapus, ${failedUuids.length} gagal dihapus`,
+        );
+      } else {
+        addToast("error", "Gagal menghapus jadwal program kerja yang dipilih");
+      }
+
+      setSelectedUuids(failedUuids);
+      await fetchJadwalList();
+    } finally {
+      setBulkDeleting(false);
+      setConfirmBulkDelete(false);
+    }
+  };
+
   // Helper date formatter (ID)
   const formatDateID = (dateStr) => {
     if (!dateStr) return "-";
@@ -551,8 +651,25 @@ export default function JadwalProkerV3Page() {
             </div>
           </div>
 
-          <div className="text-xs text-gray-500 font-medium">
-            Total Jadwal: <span className="font-bold text-gray-700">{filteredList.length}</span>
+          <div className="flex items-center gap-3">
+            {isAdmin && selectedUuids.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmBulkDelete(true)}
+                disabled={bulkDeleting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-2xs transition cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+              >
+                {bulkDeleting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>Hapus Semua ({selectedUuids.length})</span>
+              </button>
+            )}
+            <div className="text-xs text-gray-500 font-medium">
+              Total Jadwal: <span className="font-bold text-gray-700">{filteredList.length}</span>
+            </div>
           </div>
         </div>
 
@@ -562,6 +679,21 @@ export default function JadwalProkerV3Page() {
             <table className="w-full text-left text-xs sm:text-sm">
               <thead className="bg-gray-50/80 text-gray-600 font-bold border-b border-gray-200 uppercase tracking-wider text-[11px]">
                 <tr>
+                  {isAdmin && (
+                    <th className="py-2 px-3 w-12 text-center">
+                      <label className="inline-flex items-center justify-center p-2 cursor-pointer">
+                        <input
+                          ref={selectAllRef}
+                          type="checkbox"
+                          checked={isAllVisibleSelected}
+                          onChange={handleToggleSelectAll}
+                          disabled={visibleUuids.length === 0 || bulkDeleting}
+                          aria-label="Pilih semua jadwal"
+                          className="w-4 h-4 rounded accent-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                        />
+                      </label>
+                    </th>
+                  )}
                   <th className="py-3 px-4 w-12 text-center">#</th>
                   <th className="py-3 px-4 w-24">Tahun</th>
                   <th className="py-3 px-4">Target Unit / Fakultas</th>
@@ -574,7 +706,7 @@ export default function JadwalProkerV3Page() {
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={isAdmin ? 7 : 6} className="py-12 text-center text-gray-400">
+                    <td colSpan={isAdmin ? 8 : 6} className="py-12 text-center text-gray-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <RefreshCw className="w-6 h-6 animate-spin text-indigo-600" />
                         <span className="text-xs font-medium">Memuat data jadwal proker...</span>
@@ -583,7 +715,7 @@ export default function JadwalProkerV3Page() {
                   </tr>
                 ) : filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 7 : 6} className="py-12 text-center text-gray-400">
+                    <td colSpan={isAdmin ? 8 : 6} className="py-12 text-center text-gray-400">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <CalendarRange className="w-10 h-10 text-gray-300 stroke-[1.5]" />
                         <span className="text-sm font-semibold text-gray-600">
@@ -611,7 +743,8 @@ export default function JadwalProkerV3Page() {
                   </tr>
                 ) : (
                   filteredList.map((item, idx) => {
-                    const itemUuid = item.uuid ?? item.UUID ?? idx;
+                    const rawUuid = item.uuid ?? item.UUID ?? "";
+                    const itemUuid = rawUuid || idx;
                     const itemTahun = item.tahun ?? item.Tahun ?? "-";
                     const itemTanggalMulai = item.tanggal_mulai ?? item.TanggalMulai ?? "";
                     const itemTanggalAkhir = item.tanggal_akhir ?? item.TanggalAkhir ?? "";
@@ -620,12 +753,31 @@ export default function JadwalProkerV3Page() {
                     const itemUnitId = item.id_fakultas_unit ?? item.IdFakultasUnit ?? null;
                     const itemUnitName = item.nama_fakultas_unit ?? item.NamaFakultasUnit ?? "";
                     const itemUnitType = item.type_fakultas_unit ?? item.TypeFakultasUnit ?? "";
+                    const isRowSelected = Boolean(rawUuid && selectedUuids.includes(rawUuid));
 
                     return (
                       <tr
                         key={itemUuid}
-                        className="hover:bg-indigo-50/20 transition-colors"
+                        className={`transition-colors ${
+                          isRowSelected
+                            ? "bg-indigo-50/40 hover:bg-indigo-50/60"
+                            : "hover:bg-indigo-50/20"
+                        }`}
                       >
+                        {isAdmin && (
+                          <td className="py-2 px-3 text-center">
+                            <label className="inline-flex items-center justify-center p-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isRowSelected}
+                                onChange={() => handleToggleSelectRow(rawUuid)}
+                                disabled={!rawUuid || bulkDeleting}
+                                aria-label={`Pilih jadwal ${itemTahun} ${itemUnitName || "Global"}`}
+                                className="w-4 h-4 rounded accent-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                              />
+                            </label>
+                          </td>
+                        )}
                         <td className="py-3 px-4 text-center text-gray-400 font-medium">
                           {idx + 1}
                         </td>
@@ -1124,6 +1276,19 @@ export default function JadwalProkerV3Page() {
         onClose={() => {
           setConfirmDelete(false);
           setItemToDelete(null);
+        }}
+      />
+
+      {/* CONFIRM BULK DELETE DIALOG */}
+      <ConfirmDeleteDialog
+        isOpen={confirmBulkDelete}
+        title="Hapus Semua Jadwal Terpilih"
+        message={`Apakah Anda yakin ingin menghapus ${selectedUuids.length} jadwal program kerja yang dipilih? Proses hapus dijalankan secara paralel.`}
+        confirmText={`Hapus Semua (${selectedUuids.length})`}
+        loading={bulkDeleting}
+        onConfirm={handleConfirmBulkDelete}
+        onClose={() => {
+          if (!bulkDeleting) setConfirmBulkDelete(false);
         }}
       />
     </div>
