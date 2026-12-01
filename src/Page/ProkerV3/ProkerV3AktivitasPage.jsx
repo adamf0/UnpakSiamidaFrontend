@@ -6217,7 +6217,7 @@ export default function ProkerV3AktivitasPage() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-4xl transform overflow-hidden rounded-3xl bg-white p-5 sm:p-6 text-left align-middle shadow-2xl transition-all border border-purple-100 space-y-4">
+                <Dialog.Panel className="w-full max-w-5xl transform overflow-hidden rounded-3xl bg-white p-5 sm:p-6 text-left align-middle shadow-2xl transition-all border border-purple-100 space-y-4">
                   {/* Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                     <div className="flex items-center gap-3">
@@ -6483,19 +6483,19 @@ export default function ProkerV3AktivitasPage() {
                           </th>
                           <th
                             rowSpan={2}
-                            className="px-3 py-2 text-left font-bold border-r border-gray-200"
+                            className="px-3 py-2 text-left font-bold border-r border-gray-200 w-60 min-w-[220px]"
                           >
                             Rincian / Uraian
                           </th>
                           <th
                             colSpan={2}
-                            className="px-2 py-1.5 text-center font-bold border-r border-gray-200"
+                            className="px-2 py-1.5 text-center font-bold border-r border-gray-200 w-60 min-w-[220px]"
                           >
                             qty
                           </th>
                           <th
                             rowSpan={2}
-                            className="px-3 py-2 text-right font-bold border-r border-gray-200 w-36"
+                            className="px-3 py-2 text-right font-bold border-r border-gray-200 w-36 min-w-[120px]"
                           >
                             Harga satuan (SBU)
                           </th>

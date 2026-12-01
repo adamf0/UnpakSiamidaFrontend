@@ -15,13 +15,30 @@ import { apiClient } from "@/Common/api";
 let cachedCoaList = null;
 let coaPromise = null;
 
+// Hanya izinkan akun beban (awalan 5, minimal 6 karakter)
+const normalizeCoaOptions = (rawList) => {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const item of rawList) {
+    const no = String(item?.no_akun || "").trim();
+    const nama = String(item?.nama_akun || "").trim();
+    if (no.length < 6 || !no.startsWith("5") || !nama) continue;
+    const key = `${no}|${nama}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ ...item, no_akun: no, nama_akun: nama });
+  }
+  return result;
+};
+
 export const fetchCoaOptions = async () => {
   if (cachedCoaList && cachedCoaList.length > 0) return cachedCoaList;
   if (!coaPromise) {
     coaPromise = apiClient
       .get("/proker_v3/coa")
       .then((res) => {
-        const list = res.data?.data || [];
+        const list = normalizeCoaOptions(res.data?.data || []);
         cachedCoaList = list;
         return list;
       })
@@ -46,13 +63,15 @@ export default function CoaSearchSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [coaList, setCoaList] = useState(options || cachedCoaList || []);
+  const [coaList, setCoaList] = useState(() =>
+    options ? normalizeCoaOptions(options) : cachedCoaList || [],
+  );
   const [loading, setLoading] = useState(!options && !cachedCoaList);
   const searchInputRef = useRef(null);
 
   useEffect(() => {
     if (options && options.length > 0) {
-      setCoaList(options);
+      setCoaList(normalizeCoaOptions(options));
       setLoading(false);
       return;
     }
@@ -274,12 +293,6 @@ export default function CoaSearchSelect({
                   );
                 })
               )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-3 py-1.5 bg-gray-50 border-t border-gray-100 text-[10px] text-gray-400 flex items-center justify-between">
-              <span>Sumber: yps_siakun.m_coa</span>
-              <span>{filtered.length} ditampilkan</span>
             </div>
           </div>
         </Portal>
