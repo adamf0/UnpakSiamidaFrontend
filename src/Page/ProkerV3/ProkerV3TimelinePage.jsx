@@ -606,24 +606,15 @@ export default function ProkerV3TimelinePage() {
       // Prodi: UPMS, UPMF, LPM
       const upmsSt = aktivitas.StatusUpms || aktivitas.status_upms || "";
       const upmsNote =
-        aktivitas.CatatanTolakUpms ||
-        aktivitas.catatan_tolak_upms ||
-        aktivitas.CatatanVerifikator ||
-        aktivitas.CatatanPenolakan;
+        aktivitas.CatatanTolakUpms || aktivitas.catatan_tolak_upms || "";
 
       const upmfSt = aktivitas.StatusUpmf || aktivitas.status_upmf || "";
       const upmfNote =
-        aktivitas.CatatanTolakUpmf ||
-        aktivitas.catatan_tolak_upmf ||
-        aktivitas.CatatanVerifikator ||
-        aktivitas.CatatanPenolakan;
+        aktivitas.CatatanTolakUpmf || aktivitas.catatan_tolak_upmf || "";
 
       const lpmSt = aktivitas.StatusLpm || aktivitas.status_lpm || "";
       const lpmNote =
-        aktivitas.CatatanTolakLpm ||
-        aktivitas.catatan_tolak_lpm ||
-        aktivitas.CatatanVerifikator ||
-        aktivitas.CatatanPenolakan;
+        aktivitas.CatatanTolakLpm || aktivitas.catatan_tolak_lpm || "";
 
       const list = [
         formatStampData(
@@ -654,17 +645,11 @@ export default function ProkerV3TimelinePage() {
       // Unit / Fakultas non-prodi: UPML & LPM
       const upmlSt = aktivitas.StatusUpml || aktivitas.status_upml || "";
       const upmlNote =
-        aktivitas.CatatanTolakUpml ||
-        aktivitas.catatan_tolak_upml ||
-        aktivitas.CatatanVerifikator ||
-        aktivitas.CatatanPenolakan;
+        aktivitas.CatatanTolakUpml || aktivitas.catatan_tolak_upml || "";
 
       const lpmSt = aktivitas.StatusLpm || aktivitas.status_lpm || "";
       const lpmNote =
-        aktivitas.CatatanTolakLpm ||
-        aktivitas.catatan_tolak_lpm ||
-        aktivitas.CatatanVerifikator ||
-        aktivitas.CatatanPenolakan;
+        aktivitas.CatatanTolakLpm || aktivitas.catatan_tolak_lpm || "";
 
       return [
         formatStampData(

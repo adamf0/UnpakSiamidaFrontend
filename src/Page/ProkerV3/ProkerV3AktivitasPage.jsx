@@ -3044,9 +3044,7 @@ export default function ProkerV3AktivitasPage() {
                               act.Aktivitas || act.aktivitas || "",
                             ).trim(),
                             note: String(
-                              act.CatatanVerifikator ||
-                                act.catatan_verifikator ||
-                                act.CatatanEvaluator ||
+                              act.CatatanEvaluator ||
                                 act.catatan_evaluator ||
                                 "",
                             ).trim(),
@@ -3991,9 +3989,7 @@ export default function ProkerV3AktivitasPage() {
                               const note =
                                 act.CatatanEvaluator ||
                                 act.catatan_evaluator ||
-                                act.CatatanVerifikator ||
-                                act.catatan_verifikator ||
-                                act.CatatanPenolakan;
+                                "";
                               const canEditEvalNote =
                                 !isAdmin &&
                                 isEvaluator &&

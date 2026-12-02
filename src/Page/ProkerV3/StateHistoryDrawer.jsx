@@ -79,7 +79,17 @@ const getStateConfig = (stateStr) => {
 
   if (s.includes("tolak")) {
     let label = "Ditolak";
-    if (s.includes("verif")) {
+    if (s.includes("evaluator")) {
+      label = "Ditolak Evaluator";
+    } else if (s.includes("upms")) {
+      label = "Ditolak UPMS";
+    } else if (s.includes("upmf")) {
+      label = "Ditolak UPMF";
+    } else if (s.includes("upml")) {
+      label = "Ditolak UPML";
+    } else if (s.includes("lpm")) {
+      label = "Ditolak LPM";
+    } else if (s.includes("verif")) {
       label = "Ditolak Verifikator";
     } else if (s.includes("anggar") || s.includes("keuangan")) {
       label = "Ditolak Anggaran";
@@ -133,10 +143,21 @@ const getStateConfig = (stateStr) => {
     s === "terima verifikator" ||
     s.includes("terima verif") ||
     s === "disetujui" ||
+    s.includes("disetujui") ||
     s.includes("diverifikasi")
   ) {
+    let label = "Terima Evaluator";
+    if (s.includes("upms")) {
+      label = "Disetujui UPMS";
+    } else if (s.includes("upmf")) {
+      label = "Disetujui UPMF";
+    } else if (s.includes("upml")) {
+      label = "Disetujui UPML";
+    } else if (s.includes("lpm")) {
+      label = "Disetujui LPM";
+    }
     return {
-      label: "Terima Verifikator",
+      label,
       badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-300",
       iconBg: "bg-indigo-600 text-white ring-indigo-100",
       icon: <ShieldCheck className="w-4 h-4" />,
