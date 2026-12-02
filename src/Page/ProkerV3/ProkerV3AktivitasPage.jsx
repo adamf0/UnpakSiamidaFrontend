@@ -1956,9 +1956,9 @@ export default function ProkerV3AktivitasPage() {
     pMain,
   ]);
 
-  // Tombol Terima Anggaran di header card untuk role anggaran / admin jika ada aktivitas yang sudah disetujui evaluator tapi belum di-ACC anggaran
+  // Tombol Terima Anggaran di header card khusus role anggaran jika ada aktivitas yang sudah disetujui evaluator tapi belum di-ACC anggaran
   const canAnggaranVerifyProker = useMemo(() => {
-    if (!isAnggaran && !isAdmin) return false;
+    if (!isAnggaran) return false;
     const hasUnapprovedAct = activities.some(
       (a) =>
         !a.IsBatal &&
@@ -1976,7 +1976,7 @@ export default function ProkerV3AktivitasPage() {
         ),
     );
     return hasUnapprovedAct;
-  }, [isAnggaran, isAdmin, activities]);
+  }, [isAnggaran, activities]);
 
   // Tombol revisi aktivitas ke draft di tabel: TIDAK ada pada role upml, upmf, upms, dan level anggaran (Gambar 1)
   const canRevisiActDraft = useMemo(() => {

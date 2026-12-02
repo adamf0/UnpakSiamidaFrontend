@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback, Fragment } from "react";
 import { Dialog, Transition } from "@headlessui/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import RemoteTable from "@/Components/RemoteTable";
 import ProkerV3FormModal from "./ProkerV3FormModal";
 import ProkerV3AktivitasModal from "./ProkerV3AktivitasModal";
@@ -1550,27 +1550,25 @@ export default function ProkerV3Page() {
     setFormModalOpen(true);
   };
 
-  const navigate = useNavigate();
+  // const navigate = useNavigate();
 
-  const openAktivitas = (row) => {
-    if (row?.UUID) {
-      const fuUuid =
-        row?.UuidFakultasUnit ||
-        row?.uuid_fakultas_unit ||
-        row?.FakultasUnit;
-      const fuQuery = fuUuid
-        ? `?fakultas_unit=${fuUuid}`
-        : row?.IdFakultasUnit
-          ? `?id_fakultas_unit=${row.IdFakultasUnit}`
-          : "";
-      navigate(`/proker_v3/${row.UUID}/aktivitas${fuQuery}`);
-    }
+  const getAktivitasPath = (row) => {
+    if (!row?.UUID) return "#";
+    const fuUuid =
+      row?.UuidFakultasUnit ||
+      row?.uuid_fakultas_unit ||
+      row?.FakultasUnit;
+    const fuQuery = fuUuid
+      ? `?fakultas_unit=${fuUuid}`
+      : row?.IdFakultasUnit
+        ? `?id_fakultas_unit=${row.IdFakultasUnit}`
+        : "";
+    return `/proker_v3/${row.UUID}/aktivitas${fuQuery}`;
   };
 
-  const openDokumen = (row) => {
-    if (row?.UUID) {
-      navigate(`/proker_v3/${row.UUID}/dokumen`);
-    }
+  const getDokumenPath = (row) => {
+    if (!row?.UUID) return "#";
+    return `/proker_v3/${row.UUID}/dokumen`;
   };
 
   // Update Status Proker Handler (Button / Action in table)
@@ -3018,11 +3016,10 @@ export default function ProkerV3Page() {
 
         return (
           <div className="flex flex-col gap-1.5 w-full">
-            <button
-              type="button"
-              onClick={() => openAktivitas(r)}
-              className="inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/90 hover:bg-purple-600 hover:text-white hover:border-purple-600 transition cursor-pointer group shadow-2xs whitespace-nowrap w-full"
-              title="Klik untuk membuka kelola aktivitas program kerja"
+            <Link
+              to={getAktivitasPath(r)}
+              className="inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/90 hover:bg-purple-600 hover:text-white hover:border-purple-600 transition cursor-pointer group shadow-2xs whitespace-nowrap w-full no-underline"
+              title="Klik untuk membuka kelola aktivitas program kerja (klik kanan untuk tab baru)"
             >
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                 <Layers className="w-3.5 h-3.5 text-purple-600 group-hover:text-white shrink-0" />
@@ -3033,13 +3030,12 @@ export default function ProkerV3Page() {
               <span className="text-[10px] bg-purple-200/90 text-purple-900 group-hover:bg-white group-hover:text-purple-700 px-1.5 py-0.5 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors">
                 Kelola →
               </span>
-            </button>
+            </Link>
             {isDiterimaAnggaran && (
-              <button
-                type="button"
-                onClick={() => openDokumen(r)}
-                className="inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/90 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer group shadow-2xs whitespace-nowrap w-full"
-                title="Klik untuk membuka kelola dokumen program kerja"
+              <Link
+                to={getDokumenPath(r)}
+                className="inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/90 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition cursor-pointer group shadow-2xs whitespace-nowrap w-full no-underline"
+                title="Klik untuk membuka kelola dokumen program kerja (klik kanan untuk tab baru)"
               >
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                   <FileText className="w-3.5 h-3.5 text-indigo-600 group-hover:text-white shrink-0" />
@@ -3050,7 +3046,7 @@ export default function ProkerV3Page() {
                 <span className="text-[10px] bg-indigo-200/90 text-indigo-900 group-hover:bg-white group-hover:text-indigo-700 px-1.5 py-0.5 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors">
                   Unggah →
                 </span>
-              </button>
+              </Link>
             )}
           </div>
         );
@@ -3694,13 +3690,12 @@ export default function ProkerV3Page() {
                 {r.NamaProgram}
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => openAktivitas(r)}
-                className="text-xs font-bold text-gray-900 hover:text-purple-600 text-left line-clamp-2 transition cursor-pointer"
+              <Link
+                to={getAktivitasPath(r)}
+                className="block text-xs font-bold text-gray-900 hover:text-purple-600 text-left line-clamp-2 transition cursor-pointer no-underline"
               >
                 {r.NamaProgram}
-              </button>
+              </Link>
             )}
             <div className="text-[11px] text-gray-500 line-clamp-1">
               PIC:{" "}
