@@ -3062,23 +3062,57 @@ export default function ProkerV3AktivitasPage() {
                     proker.CatatanAnggaran ||
                     proker.CatatanPenolakan ||
                     "";
+                  const parseFallbackNotes = (rawText) => {
+                    const text = String(rawText || "").trim();
+                    if (!text) return [];
+                    const splitEntry = (chunk) => {
+                      const trimmed = chunk.trim();
+                      const colonIdx = trimmed.indexOf(": ");
+                      if (colonIdx > 0) {
+                        return {
+                          title: trimmed.slice(0, colonIdx).trim(),
+                          note: trimmed.slice(colonIdx + 2).trim(),
+                        };
+                      }
+                      return { title: "", note: trimmed };
+                    };
+                    if (text.includes("<<<AKT>>>")) {
+                      return text
+                        .split(/\r?\n?<<<AKT>>>\r?\n?/)
+                        .map((chunk) => chunk.trim())
+                        .filter(Boolean)
+                        .map(splitEntry);
+                    }
+                    const lines = text
+                      .split(/\r?\n/)
+                      .map((line) => line.trim())
+                      .filter(Boolean);
+                    const entries = [];
+                    const listPrefixRe = /^(?:\d+[.)]|[a-zA-Z][.)]|[-*•])\s+/;
+                    const noteLabelRe =
+                      /(?:^|\s)(?:revisi|catatan|contoh(?:\s+rumusan)?|note|nb|keterangan|alasan|saran)$/i;
+                    for (const line of lines) {
+                      const colonIdx = line.indexOf(": ");
+                      const prefix =
+                        colonIdx > 0 ? line.slice(0, colonIdx).trim() : "";
+                      const isNewEntry =
+                        entries.length === 0 ||
+                        (colonIdx > 0 &&
+                          !listPrefixRe.test(line) &&
+                          !noteLabelRe.test(prefix));
+                      if (isNewEntry) {
+                        entries.push(splitEntry(line));
+                      } else {
+                        const last = entries[entries.length - 1];
+                        last.note = last.note ? `${last.note}\n${line}` : line;
+                      }
+                    }
+                    return entries;
+                  };
                   const noteItems =
                     activityNotes.length > 0
                       ? activityNotes
-                      : fallbackRaw
-                          .split(/\r?\n/)
-                          .map((line) => line.trim())
-                          .filter(Boolean)
-                          .map((line) => {
-                            const colonIdx = line.indexOf(": ");
-                            if (colonIdx > 0) {
-                              return {
-                                title: line.slice(0, colonIdx).trim(),
-                                note: line.slice(colonIdx + 2).trim(),
-                              };
-                            }
-                            return { title: "", note: line };
-                          });
+                      : parseFallbackNotes(fallbackRaw);
 
                   if (noteItems.length === 0) return null;
 
