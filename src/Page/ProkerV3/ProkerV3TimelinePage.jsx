@@ -437,26 +437,27 @@ export default function ProkerV3TimelinePage() {
     [positionYear],
   );
 
-  // Cek apakah status proker dan aktivitas masih draf atau diajukan
-  const isStatusDraftOrDiajukan = useMemo(() => {
-    const normalize = (val) =>
-      String(val || "")
-        .toLowerCase()
-        .trim();
-    const actStatus = normalize(aktivitas?.Status || aktivitas?.status);
-    const prokerStatus = normalize(proker?.Status || proker?.status);
+  // Cek apakah aktivitasv2 sudah diverifikasi (disetujui) oleh Evaluator
+  const isAktivitasVerifiedEvaluator = useMemo(() => {
+    const sEval = String(
+      aktivitas?.StatusEvaluator || aktivitas?.status_evaluator || "",
+    )
+      .toLowerCase()
+      .trim();
+    return (
+      sEval === "disetujui" ||
+      sEval === "diterima" ||
+      sEval === "terima_verifikator" ||
+      sEval === "terima_evaluator" ||
+      sEval === "approved"
+    );
+  }, [aktivitas]);
 
-    const isDraftOrSubmitted = (s) =>
-      s === "draft" || s === "draf" || s === "diajukan" || s === "";
-
-    return isDraftOrSubmitted(actStatus) && isDraftOrSubmitted(prokerStatus);
-  }, [aktivitas, proker]);
-
-  // Tombol Edit dan Hapus tahapan timeline HANYA muncul ketika status masih draf dan diajukan
-  const canEditOrDeleteTimeline = useMemo(() => {
+  // Tombol Hapus tahapan timeline TIDAK muncul ketika aktivitasv2 sudah diverifikasi Evaluator
+  const canDeleteTimeline = useMemo(() => {
     if (!canManageTimeline) return false;
-    return isStatusDraftOrDiajukan;
-  }, [canManageTimeline, isStatusDraftOrDiajukan]);
+    return !isAktivitasVerifiedEvaluator;
+  }, [canManageTimeline, isAktivitasVerifiedEvaluator]);
 
   const isDiterimaAnggaran = useMemo(() => {
     // 1. Cek langsung timestamp ACC Anggaran pada aktivitas (V3 standar)
@@ -1675,13 +1676,6 @@ export default function ProkerV3TimelinePage() {
 
   // Start editing a timeline row
   const startEditTimeline = (tl) => {
-    if (!isStatusDraftOrDiajukan) {
-      addToast(
-        "warning",
-        "Tahapan timeline hanya dapat diedit ketika status program kerja / aktivitas masih Draf atau Diajukan.",
-      );
-      return;
-    }
     if (!canManageTimeline) {
       addToast(
         "warning",
@@ -1816,10 +1810,10 @@ export default function ProkerV3TimelinePage() {
 
   // Delete Timeline Handler
   const handleDeleteTimeline = async () => {
-    if (!isStatusDraftOrDiajukan) {
+    if (isAktivitasVerifiedEvaluator) {
       addToast(
         "warning",
-        "Tahapan timeline hanya dapat dihapus ketika status program kerja / aktivitas masih Draf atau Diajukan.",
+        "Tahapan timeline tidak dapat dihapus karena aktivitas sudah diverifikasi oleh Evaluator.",
       );
       setDeleteTimelineDialog(false);
       return;
@@ -3900,30 +3894,29 @@ export default function ProkerV3TimelinePage() {
                             <span>Perkembangan Realisasi</span>
                           </button>
 
-                          {canEditOrDeleteTimeline && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => startEditTimeline(tl)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition cursor-pointer"
-                                title="Edit data tahapan timeline ini"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Edit Tahapan</span>
-                              </button>
+                          <button
+                            type="button"
+                            onClick={() => startEditTimeline(tl)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition cursor-pointer"
+                            title="Edit data tahapan timeline ini"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit Tahapan</span>
+                          </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTimelineToDelete(tl);
-                                  setDeleteTimelineDialog(true);
-                                }}
-                                className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
-                                title="Hapus tahapan timeline ini"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </>
+                          {canDeleteTimeline && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTimelineToDelete(tl);
+                                setDeleteTimelineDialog(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                              title="Hapus tahapan timeline ini"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hapus</span>
+                            </button>
                           )}
                         </div>
                       )}
