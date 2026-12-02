@@ -3015,7 +3015,7 @@ export default function DashboardIkuAnggaranChartCard({
                                               {prodi.nama}
                                             </div>
                                             <div className="text-[11px] text-gray-500">
-                                              Kaprodi: {prodi.kaprodi} •{" "}
+                                              {/* Kaprodi: {prodi.kaprodi} •{" "} */}
                                               {prodiActivityCount} Aktivitas
                                             </div>
                                           </div>

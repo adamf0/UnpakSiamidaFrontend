@@ -3697,10 +3697,34 @@ export default function ProkerV3Page() {
                 {r.NamaProgram}
               </Link>
             )}
-            <div className="text-[11px] text-gray-500 line-clamp-1">
-              PIC:{" "}
-              <span className="font-medium text-gray-700">{r.PIC || "-"}</span>
-            </div>
+            {(() => {
+              const picList = Array.isArray(r.PICList)
+                ? r.PICList.map((p) => String(p || "").trim()).filter(Boolean)
+                : r.PIC && String(r.PIC).trim()
+                  ? [String(r.PIC).trim()]
+                  : [];
+
+              if (picList.length === 0) {
+                return (
+                  <div className="text-[11px] text-gray-500">
+                    PIC: <span className="font-medium text-gray-700">-</span>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="text-[11px] text-gray-500">
+                  <span>PIC:</span>
+                  <ol className="list-decimal list-outside pl-4 mt-0.5 space-y-0.5 font-medium text-gray-700">
+                    {picList.map((picName, picIdx) => (
+                      <li key={picIdx} className="break-words leading-snug">
+                        {picName}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })()}
             {!isTrashed && dupCount > 0 && (
               <Tooltip
                 content={

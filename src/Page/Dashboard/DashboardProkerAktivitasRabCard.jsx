@@ -687,7 +687,39 @@ export default function DashboardProkerAktivitasRabCard({ currentYear }) {
                         </div>
                         <div>
                           <span className="font-semibold text-gray-700 block">PIC Proker:</span>
-                          <span className="font-medium text-gray-800">{proker.pic || "-"}</span>
+                          {(() => {
+                            const rawList = Array.isArray(proker.pic_list)
+                              ? proker.pic_list
+                              : (proker.aktivitas || [])
+                                  .filter((a) => !a?.is_batal)
+                                  .map((a) => a?.pic);
+                            const seen = new Set();
+                            const picList = [];
+                            for (const item of rawList) {
+                              const val = String(item || "").trim();
+                              if (!val) continue;
+                              const key = val.toLowerCase();
+                              if (seen.has(key)) continue;
+                              seen.add(key);
+                              picList.push(val);
+                            }
+
+                            if (picList.length === 0) {
+                              return (
+                                <span className="font-medium text-gray-800">-</span>
+                              );
+                            }
+
+                            return (
+                              <ol className="list-decimal list-outside pl-4 mt-0.5 space-y-0.5 font-medium text-gray-800">
+                                {picList.map((picName, picIdx) => (
+                                  <li key={picIdx} className="break-words leading-snug">
+                                    {picName}
+                                  </li>
+                                ))}
+                              </ol>
+                            );
+                          })()}
                         </div>
                       </div>
 
