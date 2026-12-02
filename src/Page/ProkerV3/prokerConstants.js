@@ -373,3 +373,68 @@ export const JENIS_DOKUMEN_PROKER = [
     badgeClass: "bg-gray-100 text-gray-700 border-gray-300",
   },
 ];
+
+// Memisahkan catatan gabungan per aktivitas tanpa memecah isi catatan multi-baris (mis. "REVISI:\n1. ...\n2. ...")
+export function parseNumberedNoteEntries(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return [];
+
+  const splitTitleNote = (block) => {
+    const colonIdx = block.indexOf(": ");
+    const colonNlIdx = block.indexOf(":\n");
+    const splitIdx =
+      colonIdx > 0 && (colonNlIdx < 0 || colonIdx < colonNlIdx)
+        ? colonIdx
+        : colonNlIdx > 0
+          ? colonNlIdx
+          : -1;
+    if (splitIdx > 0) {
+      return {
+        title: block.slice(0, splitIdx).trim(),
+        note: block.slice(splitIdx + 1).trim(),
+      };
+    }
+    return { title: "", note: block.trim() };
+  };
+
+  if (/\r?\n---\r?\n/.test(text)) {
+    return text
+      .split(/\r?\n---\r?\n/)
+      .map((block) => block.trim())
+      .filter(Boolean)
+      .map(splitTitleNote);
+  }
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const listMarkerRe = /^(?:\d+[.)]|[a-zA-Z][.)]|[-*•])\s+/;
+  const headingKeywordRe = /^(?:revisi|catatan|note|alasan|keterangan)\b/i;
+
+  const entries = [];
+  for (const line of lines) {
+    if (entries.length === 0) {
+      entries.push(splitTitleNote(line));
+      continue;
+    }
+
+    const colonIdx = line.indexOf(": ");
+    const prefix = colonIdx > 0 ? line.slice(0, colonIdx).trim() : "";
+    const looksLikeNewActivity =
+      colonIdx > 0 &&
+      !listMarkerRe.test(line) &&
+      !headingKeywordRe.test(prefix);
+
+    if (looksLikeNewActivity) {
+      entries.push(splitTitleNote(line));
+    } else {
+      const current = entries[entries.length - 1];
+      current.note = current.note ? `${current.note}\n${line}` : line;
+    }
+  }
+
+  return entries;
+}

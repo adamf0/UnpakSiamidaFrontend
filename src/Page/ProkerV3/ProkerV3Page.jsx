@@ -17,7 +17,7 @@ import Navbar from "@/Components/Navbar";
 import ChangeLevelModal from "@/Components/ChangeLevelModal";
 import PageHeader from "@/Components/PageHeader";
 import Tooltip from "@/Components/Tooltip";
-import { formatRupiah } from "./prokerConstants";
+import { formatRupiah, parseNumberedNoteEntries } from "./prokerConstants";
 import {
   formatProdiWithJenjang,
   cleanDuplicateJenjang,
@@ -3152,22 +3152,15 @@ export default function ProkerV3Page() {
         } else if (
           sVerif === "ditolak evaluator" ||
           sVerif === "ditolak" ||
+          sVerif === "revisi evaluator" ||
+          sVerif === "revisi" ||
+          sMain === "revisi" ||
           (sMain.includes("ditolak") &&
             (catatanVerif || !sAngg.includes("ditolak")))
         ) {
           badgeUpm = (
             <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border border-rose-300 bg-rose-50 text-rose-800 uppercase tracking-wider">
               DITOLAK EVALUATOR
-            </span>
-          );
-        } else if (
-          sVerif === "revisi evaluator" ||
-          sVerif === "revisi" ||
-          sMain === "revisi"
-        ) {
-          badgeUpm = (
-            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-300 bg-amber-50 text-amber-800 uppercase tracking-wider">
-              REVISI EVALUATOR
             </span>
           );
         } else if (
@@ -3284,6 +3277,9 @@ export default function ProkerV3Page() {
 
         const isUpmRejected =
           sVerif === "ditolak" ||
+          sVerif.includes("ditolak") ||
+          sVerif.includes("revisi") ||
+          sMain === "revisi" ||
           (sMain.includes("ditolak") &&
             (catatanVerif || !sAngg.includes("ditolak")));
         const isAnggaranRejected =
@@ -3324,63 +3320,8 @@ export default function ProkerV3Page() {
           );
         }
 
-        const parseActivityNotes = (rawText) => {
-          const text = String(rawText || "").trim();
-          if (!text) return [];
-          const splitEntry = (chunk) => {
-            const trimmed = chunk.trim();
-            const colonIdx = trimmed.indexOf(": ");
-            if (colonIdx > 0) {
-              return {
-                title: trimmed.slice(0, colonIdx).trim(),
-                note: trimmed.slice(colonIdx + 2).trim(),
-              };
-            }
-            return { title: "", note: trimmed };
-          };
-
-          if (text.includes("<<<AKT>>>")) {
-            return text
-              .split(/\r?\n?<<<AKT>>>\r?\n?/)
-              .map((chunk) => chunk.trim())
-              .filter(Boolean)
-              .map(splitEntry);
-          }
-
-          // Fallback untuk payload lama berpemisah '\n': gabungkan baris lanjutan ke aktivitas yang sama
-          const lines = text
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean);
-          const entries = [];
-          const listPrefixRe = /^(?:\d+[.)]|[a-zA-Z][.)]|[-*•])\s+/;
-          const noteLabelRe =
-            /(?:^|\s)(?:revisi|catatan|contoh(?:\s+rumusan)?|note|nb|keterangan|alasan|saran)$/i;
-
-          for (const line of lines) {
-            const colonIdx = line.indexOf(": ");
-            const prefix = colonIdx > 0 ? line.slice(0, colonIdx).trim() : "";
-            const isNewEntry =
-              entries.length === 0 ||
-              (colonIdx > 0 &&
-                !listPrefixRe.test(line) &&
-                !noteLabelRe.test(prefix));
-
-            if (isNewEntry) {
-              entries.push(splitEntry(line));
-            } else {
-              const last = entries[entries.length - 1];
-              last.note = last.note ? `${last.note}\n${line}` : line;
-            }
-          }
-          return entries;
-        };
-
-        const formatNotesTooltip = (rawText) =>
-          String(rawText || "").replace(/\r?\n?<<<AKT>>>\r?\n?/g, "\n");
-
         const renderNumberedNotes = (rawText, titleClass) => {
-          const items = parseActivityNotes(rawText);
+          const items = parseNumberedNoteEntries(rawText);
           if (items.length === 0) return null;
           return (
             <ol className="list-decimal list-outside pl-3.5 space-y-1.5 leading-snug">
@@ -3400,6 +3341,11 @@ export default function ProkerV3Page() {
           );
         };
 
+        const plainCatatanVerif = String(catatanVerif || "").replace(
+          /\r?\n---\r?\n/g,
+          "; ",
+        );
+
         return (
           <div className="flex flex-col gap-2 items-start w-full">
             <div className="flex flex-col gap-1 items-start w-full">
@@ -3410,25 +3356,23 @@ export default function ProkerV3Page() {
               {isUpmRejected && catatanVerif && (
                 <div
                   className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
-                  title={`Catatan Penolakan UPM: ${formatNotesTooltip(catatanVerif)}`}
+                  title={`Catatan Penolakan Evaluator: ${plainCatatanVerif}`}
                 >
                   <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                   <div className="flex flex-col gap-1 min-w-0 flex-1">
                     <span className="font-bold text-rose-700 text-[9px] uppercase tracking-wider">
-                      Catatan UPM:
+                      Catatan Evaluator:
                     </span>
                     {renderNumberedNotes(catatanVerif, "text-rose-950")}
                   </div>
                 </div>
               )}
-              {(sVerif.includes("parsial") ||
-                sVerif.includes("revisi") ||
-                sVerif === "revisi" ||
-                sMain === "revisi") &&
+              {sVerif.includes("parsial") &&
+                !isUpmRejected &&
                 catatanVerif && (
                 <div
                   className="flex items-start gap-1.5 p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
-                  title={`Catatan Evaluator: ${formatNotesTooltip(catatanVerif)}`}
+                  title={`Catatan Evaluator: ${plainCatatanVerif}`}
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                   <div className="flex flex-col gap-1 min-w-0 flex-1">
@@ -3446,7 +3390,7 @@ export default function ProkerV3Page() {
               {isAnggaranRejected && catatanAngg && (
                 <div
                   className="flex items-start gap-1.5 p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-[10px] leading-tight w-full max-w-[260px] shadow-2xs"
-                  title={`Catatan Penolakan Anggaran: ${formatNotesTooltip(catatanAngg)}`}
+                  title={`Catatan Penolakan Anggaran: ${catatanAngg}`}
                 >
                   <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                   <div className="flex flex-col gap-1 min-w-0 flex-1">
