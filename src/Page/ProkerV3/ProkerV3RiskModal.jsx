@@ -24,11 +24,35 @@ export default function ProkerV3RiskModal({ open, proker, onClose }) {
       setError(null);
       try {
         const progId = proker.IdMataProgram || proker.id_mata_program;
-        const res = await apiClient.get(
-          `/risk_assessments?mode=all&filter_program=${progId}`
-        );
+        const fuId = proker.IdFakultasUnit ?? proker.id_fakultas_unit;
+        const fuUuid = proker.UuidFakultasUnit || proker.uuid_fakultas_unit;
+        const fuFilter = fuId != null && fuId !== "" ? String(fuId) : fuUuid || "";
+
+        const params = new URLSearchParams({ mode: "all" });
+        if (progId != null && progId !== "") {
+          params.set("filter_program", String(progId));
+        }
+        if (fuFilter) {
+          params.set("filter_fakultas_unit", fuFilter);
+        }
+
+        const res = await apiClient.get(`/risk_assessments?${params.toString()}`);
         const raw = res?.data;
-        const list = Array.isArray(raw) ? raw : raw?.data || [];
+        let list = Array.isArray(raw) ? raw : raw?.data || [];
+
+        // Guard sisi klien agar daftar risiko selalu konsisten dengan fakultas_unit proker
+        if (fuId != null && fuId !== "") {
+          list = list.filter((item) => {
+            const itemFuId = item?.IdFakultasUnit ?? item?.id_fakultas_unit;
+            return itemFuId == null || Number(itemFuId) === Number(fuId);
+          });
+        } else if (fuUuid) {
+          list = list.filter((item) => {
+            const itemFuUuid = item?.UuidFakultasUnit || item?.uuid_fakultas_unit;
+            return !itemFuUuid || String(itemFuUuid).toLowerCase() === String(fuUuid).toLowerCase();
+          });
+        }
+
         setRisks(list);
       } catch (err) {
         console.error("Gagal mengambil data risiko:", err);
