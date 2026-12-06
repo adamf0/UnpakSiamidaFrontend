@@ -315,6 +315,58 @@ const IndikatorRenstraPage = () => {
         );
       },
     },
+    {
+      key: "CreatedAt",
+      label: "Created At",
+      width: "210px",
+      renderKey: (row) => {
+        const raw = row?.CreatedAt || row?.created_at;
+        if (!raw) return <span className="text-gray-400">-</span>;
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) {
+          return <span className="text-xs text-gray-600">{String(raw)}</span>;
+        }
+        const datePart = new Intl.DateTimeFormat("id-ID", {
+          weekday: "long",
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        }).format(d);
+        const pad = (n) => String(n).padStart(2, "0");
+        const timePart = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        return (
+          <span className="text-xs text-gray-700 whitespace-nowrap">
+            {`${datePart} ${timePart}`}
+          </span>
+        );
+      },
+    },
+    {
+      key: "UpdatedAt",
+      label: "Updated At",
+      width: "210px",
+      renderKey: (row) => {
+        const raw = row?.UpdatedAt || row?.updated_at;
+        if (!raw) return <span className="text-gray-400">-</span>;
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) {
+          return <span className="text-xs text-gray-600">{String(raw)}</span>;
+        }
+        const datePart = new Intl.DateTimeFormat("id-ID", {
+          weekday: "long",
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        }).format(d);
+        const pad = (n) => String(n).padStart(2, "0");
+        const timePart = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        return (
+          <span className="text-xs text-gray-700 whitespace-nowrap">
+            {`${datePart} ${timePart}`}
+          </span>
+        );
+      },
+    },
   ];
 
   return (
