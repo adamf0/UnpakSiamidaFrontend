@@ -16,6 +16,10 @@ export default function AdminOnlyBlockCard({
   curRole = "",
   activeRoleUnit = null,
   onChangeLevel = null,
+  badgeText = "Akses Terbatas: Khusus Administrator",
+  requiredRoleText = "Administrator Universitas",
+  requiredRoleLabel = "Administrator (Admin)",
+  requiredRoleBadge = "Wajib Admin",
 }) {
   const navigate = useNavigate();
   const currentRoleUpper = String(curRole || "").toUpperCase();
@@ -36,7 +40,7 @@ export default function AdminOnlyBlockCard({
       {/* Pill Badge */}
       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold mb-3">
         <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-        <span>Akses Terbatas: Khusus Administrator</span>
+        <span>{badgeText}</span>
       </div>
 
       {/* Headline */}
@@ -46,7 +50,7 @@ export default function AdminOnlyBlockCard({
 
       {/* Friendly Description */}
       <p className="text-sm sm:text-base text-slate-600 max-w-lg mx-auto leading-relaxed mb-6 font-normal">
-        Halaman <strong className="text-slate-900 font-semibold">{pageTitle}</strong> hanya dapat diakses dan dikelola oleh <strong className="text-slate-900 font-semibold">Administrator Universitas</strong>. Akun Anda saat ini aktif dengan peran <strong className="text-slate-900 font-semibold">{currentRoleUpper} {currentUnitName}</strong>.
+        Halaman <strong className="text-slate-900 font-semibold">{pageTitle}</strong> hanya dapat diakses dan dikelola oleh <strong className="text-slate-900 font-semibold">{requiredRoleText}</strong>. Akun Anda saat ini aktif dengan peran <strong className="text-slate-900 font-semibold">{currentRoleUpper} {currentUnitName}</strong>.
       </p>
 
       {/* Scope Ticket */}
@@ -82,46 +86,16 @@ export default function AdminOnlyBlockCard({
                 Wewenang yang dibutuhkan
               </span>
               <span className="text-sm font-bold text-slate-900 truncate block">
-                Administrator (Admin)
+                {requiredRoleLabel}
               </span>
             </div>
           </div>
           <span className="self-start sm:self-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100/80 text-rose-800 border border-rose-200 shrink-0">
-            Wajib Admin
+            {requiredRoleBadge}
           </span>
         </div>
       </div>
-
-      {/* Action Buttons */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto">
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard")}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-semibold text-sm shadow-xs transition hover:shadow cursor-pointer"
-        >
-          <LayoutDashboard className="w-4 h-4" />
-          <span>Ke Dashboard</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigate("/proker_v3")}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm shadow-2xs transition cursor-pointer"
-        >
-          <ClipboardList className="w-4 h-4 text-slate-500" />
-          <span>Program Kerja</span>
-        </button>
-
-        {onChangeLevel && (
-          <button
-            type="button"
-            onClick={onChangeLevel}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition cursor-pointer"
-          >
-            <span>Ganti Level</span>
-          </button>
-        )}
-      </div>
+      
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { useAuth } from "@/Providers/AuthProvider";
 import Navbar from "@/Components/Navbar";
 import ChangeLevelModal from "@/Components/ChangeLevelModal";
 import PageHeader from "@/Components/PageHeader";
+import AdminOnlyBlockCard from "@/Components/AdminOnlyBlockCard";
 import Tooltip from "@/Components/Tooltip";
 import { isEmpty, throwIfResponseNotOk, renderLabelFakultasUnit } from "@/Common/Utils";
 import { apiClient } from "@/Common/api";
@@ -81,7 +82,10 @@ const SwotPage = () => {
     level || localStorage.getItem("activeLevel") || user?.level || ""
   ).toLowerCase().trim();
   const isLevelUser = curRole === "user";
-  const isAdmin = curRole === "admin";
+  const isAdmin =
+    curRole === "admin" ||
+    String(user?.level || "").toLowerCase().trim() === "admin";
+  const isRoleBlocked = Boolean(curRole) && !isAdmin && !isLevelUser;
   const isEvaluator = curRole === "evaluator" || curRole.includes("evaluator") || curRole === "anggaran" || curRole === "keuangan";
   const canFilterUnit = isAdmin || isEvaluator;
 
@@ -142,8 +146,37 @@ const SwotPage = () => {
   const [selectedRow, setSelectedRow] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const activeRoleUnit = useMemo(() => {
+    if (Array.isArray(user?.extra_role)) {
+      const posYear = String(localStorage.getItem("positionYear") || positionYear || "").trim();
+      const match =
+        user.extra_role.find((r) => {
+          const rRole = String(r.role ?? r.Role ?? "").toLowerCase().trim();
+          const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
+          return rRole === curRole && (!posYear || !rYear || rYear === posYear);
+        }) ||
+        user.extra_role.find((r) => String(r.role ?? r.Role ?? "").toLowerCase().trim() === curRole);
+      if (match) {
+        return { name: match.nama_fakultas_unit || match.NamaFakultasUnit || "" };
+      }
+    }
+    return { name: userUnitData?.nama || user?.nama_fakultas_unit || "" };
+  }, [user, curRole, positionYear, userUnitData]);
+
+  useEffect(() => {
+    if (isRoleBlocked) {
+      setModalOpen(false);
+      setConfirmDelete(false);
+    }
+  }, [isRoleBlocked]);
+
   // Fetch Options
   useEffect(() => {
+    if (isRoleBlocked) {
+      setLoadingTahun(false);
+      setLoadingFakultas(false);
+      return;
+    }
     const fetchMetadata = async () => {
       const token = getValidToken();
       if (isEmpty(token)) {
@@ -183,7 +216,7 @@ const SwotPage = () => {
             const rRole = String(r.role ?? r.Role ?? "").toLowerCase().trim();
             const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
             const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-            return (!rRole || rRole === "user") && (!posYear || rYear === String(posYear)) && Boolean(uId);
+            return (!rRole || rRole === "user") && (!posYear || rYear === String(posYear)) && Boolean(uId && String(uId) !== "0");
           });
           if (matchYearRole) {
             myFuId = matchYearRole.id_fakultas_unit ?? matchYearRole.IdFakultasUnit ?? matchYearRole.uuid_fakultas_unit;
@@ -191,14 +224,14 @@ const SwotPage = () => {
             const matchYear = user.extra_role.find((r) => {
               const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
               const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-              return (!posYear || rYear === String(posYear)) && Boolean(uId);
+              return (!posYear || rYear === String(posYear)) && Boolean(uId && String(uId) !== "0");
             });
             if (matchYear) {
               myFuId = matchYear.id_fakultas_unit ?? matchYear.IdFakultasUnit ?? matchYear.uuid_fakultas_unit;
             } else {
               const anyMatch = user.extra_role.find((r) => {
                 const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-                return Boolean(uId);
+                return Boolean(uId && String(uId) !== "0");
               });
               if (anyMatch) {
                 myFuId = anyMatch.id_fakultas_unit ?? anyMatch.IdFakultasUnit ?? anyMatch.uuid_fakultas_unit;
@@ -239,10 +272,14 @@ const SwotPage = () => {
     };
 
     fetchMetadata();
-  }, [getValidToken, user?.fakultas_unit, user?.extra_role, positionYear]);
+  }, [getValidToken, user?.fakultas_unit, user?.extra_role, positionYear, isRoleBlocked]);
 
   // Fetch SWOT Counts for Filter Cards
   const fetchSwotCounts = async () => {
+    if (isRoleBlocked) {
+      setLoadingCards(false);
+      return;
+    }
     const token = getValidToken();
     if (isEmpty(token)) return;
 
@@ -284,7 +321,7 @@ const SwotPage = () => {
 
   useEffect(() => {
     fetchSwotCounts();
-  }, [getValidToken, selectedTahun, selectedFakultas, canFilterUnit, user?.fakultas_unit, userUnitData]);
+  }, [getValidToken, selectedTahun, selectedFakultas, canFilterUnit, user?.fakultas_unit, userUnitData, isRoleBlocked]);
 
   // Mapped Options for SearchSelect Filters
   const tahunOptions = useMemo(() => {
@@ -473,6 +510,19 @@ const SwotPage = () => {
           subtitle="Manajemen analisis Strengths, Weaknesses, Opportunities, dan Threats untuk perencanaan strategis mutu unit"
         />
 
+        {isRoleBlocked ? (
+          <AdminOnlyBlockCard
+            pageTitle="Analisis SWOT"
+            curRole={curRole}
+            activeRoleUnit={activeRoleUnit}
+            onChangeLevel={() => setOpenChangeLevel(true)}
+            badgeText="Akses Terbatas: Khusus Peran User"
+            requiredRoleText="Pengelola Unit (User) atau Administrator"
+            requiredRoleLabel="Pengelola Unit (User)"
+            requiredRoleBadge="Wajib User"
+          />
+        ) : (
+          <>
         {/* Status Role & Scoping Notification Banner */}
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -736,6 +786,8 @@ const SwotPage = () => {
           onClose={() => setConfirmDelete(false)}
           onConfirm={handleDelete}
         />
+          </>
+        )}
       </div>
     </>
   );

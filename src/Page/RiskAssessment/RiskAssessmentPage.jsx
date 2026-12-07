@@ -9,6 +9,7 @@ import { useAuth } from "@/Providers/AuthProvider";
 import Navbar from "@/Components/Navbar";
 import ChangeLevelModal from "@/Components/ChangeLevelModal";
 import PageHeader from "@/Components/PageHeader";
+import AdminOnlyBlockCard from "@/Components/AdminOnlyBlockCard";
 import Tooltip from "@/Components/Tooltip";
 import { isEmpty, renderLabelFakultasUnit } from "@/Common/Utils";
 import { apiClient } from "@/Common/api";
@@ -47,7 +48,10 @@ const RiskAssessmentPage = () => {
     level || localStorage.getItem("activeLevel") || user?.level || ""
   ).toLowerCase().trim();
   const isLevelUser = curRole === "user";
-  const isAdmin = curRole === "admin";
+  const isAdmin =
+    curRole === "admin" ||
+    String(user?.level || "").toLowerCase().trim() === "admin";
+  const isRoleBlocked = Boolean(curRole) && !isAdmin && !isLevelUser;
   const isEvaluator = curRole === "evaluator" || curRole.includes("evaluator") || curRole === "anggaran" || curRole === "keuangan";
   const canFilterUnit = isAdmin || isEvaluator;
 
@@ -102,8 +106,36 @@ const RiskAssessmentPage = () => {
   const [selectedRow, setSelectedRow] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const activeRoleUnit = useMemo(() => {
+    if (Array.isArray(user?.extra_role)) {
+      const posYear = String(localStorage.getItem("positionYear") || positionYear || "").trim();
+      const match =
+        user.extra_role.find((r) => {
+          const rRole = String(r.role ?? r.Role ?? "").toLowerCase().trim();
+          const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
+          return rRole === curRole && (!posYear || !rYear || rYear === posYear);
+        }) ||
+        user.extra_role.find((r) => String(r.role ?? r.Role ?? "").toLowerCase().trim() === curRole);
+      if (match) {
+        return { name: match.nama_fakultas_unit || match.NamaFakultasUnit || "" };
+      }
+    }
+    return { name: userUnitData?.nama || user?.nama_fakultas_unit || "" };
+  }, [user, curRole, positionYear, userUnitData]);
+
+  useEffect(() => {
+    if (isRoleBlocked) {
+      setModalOpen(false);
+      setConfirmDelete(false);
+    }
+  }, [isRoleBlocked]);
+
   // Fetch Options from Database
   useEffect(() => {
+    if (isRoleBlocked) {
+      setLoadingMetadata(false);
+      return;
+    }
     const fetchMetadata = async () => {
       const token = getValidToken();
       if (isEmpty(token)) {
@@ -147,7 +179,7 @@ const RiskAssessmentPage = () => {
             const rRole = String(r.role ?? r.Role ?? "").toLowerCase().trim();
             const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
             const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-            return (!rRole || rRole === "user") && (!posYear || rYear === String(posYear)) && Boolean(uId);
+            return (!rRole || rRole === "user") && (!posYear || rYear === String(posYear)) && Boolean(uId && String(uId) !== "0");
           });
           if (matchYearRole) {
             myFuId = matchYearRole.id_fakultas_unit ?? matchYearRole.IdFakultasUnit ?? matchYearRole.uuid_fakultas_unit;
@@ -155,14 +187,14 @@ const RiskAssessmentPage = () => {
             const matchYear = user.extra_role.find((r) => {
               const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
               const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-              return (!posYear || rYear === String(posYear)) && Boolean(uId);
+              return (!posYear || rYear === String(posYear)) && Boolean(uId && String(uId) !== "0");
             });
             if (matchYear) {
               myFuId = matchYear.id_fakultas_unit ?? matchYear.IdFakultasUnit ?? matchYear.uuid_fakultas_unit;
             } else {
               const anyMatch = user.extra_role.find((r) => {
                 const uId = r.id_fakultas_unit ?? r.IdFakultasUnit ?? r.uuid_fakultas_unit;
-                return Boolean(uId);
+                return Boolean(uId && String(uId) !== "0");
               });
               if (anyMatch) {
                 myFuId = anyMatch.id_fakultas_unit ?? anyMatch.IdFakultasUnit ?? anyMatch.uuid_fakultas_unit;
@@ -202,7 +234,7 @@ const RiskAssessmentPage = () => {
     };
 
     fetchMetadata();
-  }, [getValidToken, user?.fakultas_unit, user?.extra_role, positionYear]);
+  }, [getValidToken, user?.fakultas_unit, user?.extra_role, positionYear, isRoleBlocked]);
 
   // Mapped Options for SearchSelect Filters
   const tahunOptions = useMemo(() => {
@@ -234,7 +266,7 @@ const RiskAssessmentPage = () => {
         list = filteredByYear;
       }
     }
-    if (selectedFakultas) {
+    if (canFilterUnit && selectedFakultas) {
       const fuObj = fakultasOptions.find(
         (f) => f.UUID === selectedFakultas || f.id === selectedFakultas
       );
@@ -275,7 +307,7 @@ const RiskAssessmentPage = () => {
       });
     }
     return deduped;
-  }, [programList, selectedTahun, selectedFakultas, fakultasOptions]);
+  }, [programList, selectedTahun, canFilterUnit, selectedFakultas, fakultasOptions]);
 
   // Construct Dynamic RemoteTable Endpoint
   const tableEndpoint = useMemo(() => {
@@ -612,7 +644,9 @@ const RiskAssessmentPage = () => {
         <PageHeader
           title="Analisis Risiko Program Kerja"
           subtitle={
-            isAdmin
+            isRoleBlocked
+              ? "Tabel Analisis Risiko, Residu dan Rencana Tindak Lanjut Proker"
+              : isAdmin
               ? "Tabel Analisis Risiko, Residu dan Rencana Tindak Lanjut Proker (Data Seluruh Fakultas & Unit)"
               : isEvaluator
               ? "Tabel Analisis Risiko, Residu dan Rencana Tindak Lanjut Proker (Mode Evaluator - Seluruh Fakultas & Unit)"
@@ -627,7 +661,7 @@ const RiskAssessmentPage = () => {
           icon={FileSpreadsheet}
           iconColor="text-purple-600"
           actions={
-            canManage ? (
+            !isRoleBlocked && canManage ? (
               <button
                 type="button"
                 onClick={openNew}
@@ -640,6 +674,19 @@ const RiskAssessmentPage = () => {
           }
         />
 
+        {isRoleBlocked ? (
+          <AdminOnlyBlockCard
+            pageTitle="Analisis Risiko Program Kerja"
+            curRole={curRole}
+            activeRoleUnit={activeRoleUnit}
+            onChangeLevel={() => setOpenChangeLevel(true)}
+            badgeText="Akses Terbatas: Khusus Peran User"
+            requiredRoleText="Pengelola Unit (User) atau Administrator"
+            requiredRoleLabel="Pengelola Unit (User)"
+            requiredRoleBadge="Wajib User"
+          />
+        ) : (
+          <>
         {/* Section Filter Atas */}
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider shrink-0">
@@ -830,29 +877,35 @@ const RiskAssessmentPage = () => {
             }}
           />
         </div>
+          </>
+        )}
       </div>
 
-      {/* Form Modal */}
-      <RiskAssessmentFormModal
-        open={modalOpen}
-        mode={modalMode}
-        data={selectedRow}
-        onClose={() => setModalOpen(false)}
-        onSuccess={() => tableRef.current?.reload?.({ resetPage: false })}
-        isAdmin={isAdmin}
-        userUnit={userUnitData}
-      />
+      {!isRoleBlocked && (
+        <>
+          {/* Form Modal */}
+          <RiskAssessmentFormModal
+            open={modalOpen}
+            mode={modalMode}
+            data={selectedRow}
+            onClose={() => setModalOpen(false)}
+            onSuccess={() => tableRef.current?.reload?.({ resetPage: false })}
+            isAdmin={isAdmin}
+            userUnit={userUnitData}
+          />
 
-      {/* Confirm Delete Dialog */}
-      <ConfirmDeleteDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={handleDelete}
-        title="Hapus Analisis Risiko?"
-        message={`Apakah Anda yakin ingin menghapus analisis risiko untuk program "${
-          selectedRow?.MataProgram || selectedRow?.PernyataanRisiko || "ini"
-        }"? Tindakan ini tidak dapat dibatalkan.`}
-      />
+          {/* Confirm Delete Dialog */}
+          <ConfirmDeleteDialog
+            open={confirmDelete}
+            onClose={() => setConfirmDelete(false)}
+            onConfirm={handleDelete}
+            title="Hapus Analisis Risiko?"
+            message={`Apakah Anda yakin ingin menghapus analisis risiko untuk program "${
+              selectedRow?.MataProgram || selectedRow?.PernyataanRisiko || "ini"
+            }"? Tindakan ini tidak dapat dibatalkan.`}
+          />
+        </>
+      )}
     </>
   );
 };
