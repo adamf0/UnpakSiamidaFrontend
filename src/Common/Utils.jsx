@@ -337,6 +337,219 @@ export function getRoleTargetUnits(roleKey, user, positionYear, unitOptions = []
   return uniqueUnits;
 }
 
+export function hasConcreteUnitId(entry) {
+  const raw = entry?.id_fakultas_unit ?? entry?.IdFakultasUnit;
+  if (raw == null) return false;
+  const s = String(raw).trim();
+  return s !== "" && s !== "0" && s !== "null" && s !== "undefined";
+}
+
+export function matchesExtraRole(entry, activeRole) {
+  const cur = String(activeRole || "").toLowerCase().trim();
+  const rRole = String(entry?.role ?? entry?.Role ?? "").toLowerCase().trim();
+  if (!cur || !rRole) return true;
+  if (rRole === cur) return true;
+  // Legacy auditee accounts run under active level "user".
+  return cur === "user" && rRole === "auditee";
+}
+
+export function resolveActiveRoleUnit(user, curRole, positionYear) {
+  const fallback = {
+    id: user?.id_fakultas_unit || user?.fakultas_unit || null,
+    uuid: user?.uuid_fakultas_unit || user?.UuidFakultasUnit || "",
+    name:
+      user?.nama_fakultas_unit ||
+      user?.NamaFakultasUnit ||
+      user?.fakultas ||
+      "",
+    isGlobal: false,
+  };
+  const extra = Array.isArray(user?.extra_role)
+    ? user.extra_role
+    : Array.isArray(user?.ExtraRole)
+      ? user.ExtraRole
+      : [];
+  if (extra.length === 0) return fallback;
+
+  const role = String(curRole || "").toLowerCase().trim();
+  const effYear = String(positionYear || "").trim();
+  const yearMatches = (r) => {
+    const rYear = String(r?.tahun ?? r?.Tahun ?? "").trim();
+    return !rYear || !effYear || rYear === effYear;
+  };
+  const roleMatches = (r, target) =>
+    String(r?.role ?? r?.Role ?? "").toLowerCase().trim() === target;
+  const toUnit = (m) => {
+    const concrete = hasConcreteUnitId(m);
+    return {
+      id: concrete ? (m.id_fakultas_unit ?? m.IdFakultasUnit) : null,
+      uuid: concrete ? (m.uuid_fakultas_unit ?? m.UuidFakultasUnit ?? "") : "",
+      name: m.nama_fakultas_unit ?? m.NamaFakultasUnit ?? "",
+      isGlobal: !concrete,
+    };
+  };
+
+  const candidates = role
+    ? role === "user"
+      ? ["user", "auditee"]
+      : [role]
+    : ["user", "auditee"];
+  for (const target of candidates) {
+    const m =
+      extra.find(
+        (r) => roleMatches(r, target) && yearMatches(r) && hasConcreteUnitId(r),
+      ) || extra.find((r) => roleMatches(r, target) && hasConcreteUnitId(r));
+    if (m) return toUnit(m);
+  }
+
+  if (role) {
+    const globalMatch =
+      extra.find((r) => roleMatches(r, role) && yearMatches(r)) ||
+      extra.find((r) => roleMatches(r, role));
+    if (globalMatch) return toUnit(globalMatch);
+  }
+
+  return fallback;
+}
+
+export function canAccessProkerUnit(
+  rawProker,
+  { user, curRole, isAdmin = false, activeRoleUnit = null, positionYear = "" } = {},
+) {
+  if (!rawProker) return true;
+  const role = String(curRole || "").toLowerCase().trim();
+  if (
+    isAdmin ||
+    role === "anggaran" ||
+    role === "keuangan" ||
+    role === "evaluator" ||
+    role === "lpm"
+  ) {
+    return true;
+  }
+
+  const unit = activeRoleUnit || resolveActiveRoleUnit(user, role, positionYear);
+  const prokerUnitId =
+    rawProker.IdFakultasUnit != null
+      ? Number(rawProker.IdFakultasUnit)
+      : rawProker.id_fakultas_unit != null
+        ? Number(rawProker.id_fakultas_unit)
+        : null;
+  const prokerUnitUuid = String(
+    rawProker.UuidFakultasUnit || rawProker.uuid_fakultas_unit || "",
+  )
+    .trim()
+    .toLowerCase();
+  const prokerUnitName = String(
+    rawProker.NamaFakultasUnit || rawProker.nama_fakultas_unit || "",
+  )
+    .trim()
+    .toLowerCase();
+  const prokerParentFakultas = String(
+    rawProker.ParentFakultas || rawProker.parent_fakultas || "",
+  )
+    .trim()
+    .toLowerCase();
+
+  const assignedId = unit?.id != null ? Number(unit.id) : null;
+  const assignedRawId = String(unit?.id ?? "").trim().toLowerCase();
+  const assignedUuid = String(unit?.uuid || "").trim().toLowerCase();
+  const assignedName = String(unit?.name || "").trim().toLowerCase();
+
+  if (!unit?.isGlobal) {
+    if (assignedId && prokerUnitId && assignedId === prokerUnitId) {
+      return true;
+    }
+    if (
+      prokerUnitUuid &&
+      ((assignedUuid && assignedUuid === prokerUnitUuid) ||
+        (assignedRawId && assignedRawId === prokerUnitUuid))
+    ) {
+      return true;
+    }
+    if (
+      assignedName &&
+      prokerUnitName &&
+      (assignedName === prokerUnitName ||
+        prokerUnitName.includes(assignedName) ||
+        assignedName.includes(prokerUnitName))
+    ) {
+      return true;
+    }
+  }
+
+  const extra = Array.isArray(user?.extra_role)
+    ? user.extra_role
+    : Array.isArray(user?.ExtraRole)
+      ? user.ExtraRole
+      : [];
+  const targetYear = String(
+    rawProker.Tahun || rawProker.tahun || positionYear || "",
+  ).trim();
+  if (extra.length > 0) {
+    const extraMatch = extra.some((r) => {
+      if (!matchesExtraRole(r, role) || !hasConcreteUnitId(r)) return false;
+      const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
+      if (rYear && targetYear && rYear !== targetYear) return false;
+
+      const rId = Number(r.id_fakultas_unit ?? r.IdFakultasUnit);
+      if (rId && prokerUnitId && rId === prokerUnitId) return true;
+
+      const rUuid = String(r.uuid_fakultas_unit ?? r.UuidFakultasUnit ?? "")
+        .trim()
+        .toLowerCase();
+      if (rUuid && prokerUnitUuid && rUuid === prokerUnitUuid) return true;
+
+      const rName = String(r.nama_fakultas_unit ?? r.NamaFakultasUnit ?? "")
+        .trim()
+        .toLowerCase();
+      return (
+        Boolean(rName && prokerUnitName) &&
+        (rName === prokerUnitName ||
+          prokerUnitName.includes(rName) ||
+          rName.includes(prokerUnitName))
+      );
+    });
+    if (extraMatch) return true;
+  }
+
+  if (role === "upml" || role === "upms" || role === "user") {
+    return false;
+  }
+
+  if (role === "upmf" || role === "fakultas") {
+    if (
+      !unit?.isGlobal &&
+      assignedName &&
+      prokerParentFakultas &&
+      (assignedName === prokerParentFakultas ||
+        prokerParentFakultas.includes(assignedName) ||
+        assignedName.includes(prokerParentFakultas))
+    ) {
+      return true;
+    }
+    if (prokerParentFakultas && extra.length > 0) {
+      return extra.some((r) => {
+        if (!matchesExtraRole(r, role) || !hasConcreteUnitId(r)) return false;
+        const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
+        if (rYear && targetYear && rYear !== targetYear) return false;
+        const rName = String(r.nama_fakultas_unit ?? r.NamaFakultasUnit ?? "")
+          .trim()
+          .toLowerCase();
+        return (
+          Boolean(rName) &&
+          (rName === prokerParentFakultas ||
+            prokerParentFakultas.includes(rName) ||
+            rName.includes(prokerParentFakultas))
+        );
+      });
+    }
+    return false;
+  }
+
+  return false;
+}
+
 export function formatRoleTargetSummary(units, maxDisplay = 2) {
   if (!Array.isArray(units) || units.length === 0) return "";
   if (units.length <= maxDisplay) {

@@ -39,6 +39,10 @@ import {
   isValidUuid,
   cleanDuplicateJenjang,
   formatProdiWithJenjang,
+  resolveActiveRoleUnit,
+  canAccessProkerUnit,
+  matchesExtraRole,
+  hasConcreteUnitId,
 } from "@/Common/Utils";
 import {
   ArrowLeft,
@@ -187,39 +191,10 @@ export default function ProkerV3AktivitasPage() {
   }, [isLevelUser, curRole]);
 
   // Unit penugasan aktif sesuai level/role dan tahun saat ini
-  const activeRoleUnit = useMemo(() => {
-    if (!Array.isArray(user?.extra_role) || user.extra_role.length === 0) {
-      return {
-        id: user?.id_fakultas_unit || user?.fakultas_unit || null,
-        uuid: user?.uuid_fakultas_unit || user?.UuidFakultasUnit || "",
-        name: user?.nama_fakultas_unit || user?.fakultas || "",
-      };
-    }
-    const effYear = String(positionYear || "").trim();
-    const match = user.extra_role.find((r) => {
-      const rRole = String(r.role ?? r.Role ?? "").toLowerCase().trim();
-      if (curRole && rRole && rRole !== curRole && curRole !== "user") {
-        return false;
-      }
-      const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
-      if (rYear && effYear && rYear !== effYear) {
-        return false;
-      }
-      return true;
-    });
-    if (match) {
-      return {
-        id: match.id_fakultas_unit ?? match.IdFakultasUnit,
-        uuid: match.uuid_fakultas_unit ?? match.UuidFakultasUnit ?? "",
-        name: match.nama_fakultas_unit ?? match.NamaFakultasUnit ?? "",
-      };
-    }
-    return {
-      id: user?.id_fakultas_unit || user?.fakultas_unit || null,
-      uuid: user?.uuid_fakultas_unit || user?.UuidFakultasUnit || "",
-      name: user?.nama_fakultas_unit || user?.fakultas || "",
-    };
-  }, [user, curRole, positionYear]);
+  const activeRoleUnit = useMemo(
+    () => resolveActiveRoleUnit(user, curRole, positionYear),
+    [user, curRole, positionYear],
+  );
 
   // Data state
   const [loading, setLoading] = useState(true);
@@ -230,106 +205,15 @@ export default function ProkerV3AktivitasPage() {
 
   // Validasi izin akses proker di sisi klien
   const checkClientAccess = useCallback(
-    (rawProker) => {
-      if (!rawProker) return true;
-      if (isAdmin || isAnggaran || curRole === "evaluator" || curRole === "lpm") {
-        return true;
-      }
-
-      const prokerUnitId =
-        rawProker.IdFakultasUnit != null ? Number(rawProker.IdFakultasUnit) : null;
-      const prokerUnitUuid = String(
-        rawProker.UuidFakultasUnit || rawProker.uuid_fakultas_unit || "",
-      )
-        .trim()
-        .toLowerCase();
-      const prokerUnitName = String(
-        rawProker.NamaFakultasUnit || rawProker.nama_fakultas_unit || "",
-      )
-        .trim()
-        .toLowerCase();
-      const prokerParentFakultas = String(
-        rawProker.ParentFakultas || rawProker.parent_fakultas || "",
-      )
-        .trim()
-        .toLowerCase();
-
-      const assignedId =
-        activeRoleUnit.id != null ? Number(activeRoleUnit.id) : null;
-      const assignedUuid = String(activeRoleUnit.uuid || "")
-        .trim()
-        .toLowerCase();
-      const assignedName = String(activeRoleUnit.name || "")
-        .trim()
-        .toLowerCase();
-
-      // 1. Direct match dengan unit penugasan aktif (ID, UUID, atau Nama)
-      if (assignedId && prokerUnitId && assignedId === prokerUnitId) {
-        return true;
-      }
-      if (assignedUuid && prokerUnitUuid && assignedUuid === prokerUnitUuid) {
-        return true;
-      }
-      if (
-        assignedName &&
-        prokerUnitName &&
-        (assignedName === prokerUnitName ||
-          prokerUnitName.includes(assignedName) ||
-          assignedName.includes(prokerUnitName))
-      ) {
-        return true;
-      }
-
-      // Cek extra_role user jika penugasan ada di daftar role tahun aktif
-      if (Array.isArray(user?.extra_role) && user.extra_role.length > 0) {
-        const extraMatch = user.extra_role.some((r) => {
-          const rYear = String(r.tahun ?? r.Tahun ?? "").trim();
-          const targetYear = String(rawProker.Tahun || rawProker.tahun || positionYear || "").trim();
-          if (rYear && targetYear && rYear !== targetYear) return false;
-
-          const rId = r.id_fakultas_unit ?? r.IdFakultasUnit;
-          if (rId && prokerUnitId && Number(rId) === prokerUnitId) return true;
-
-          const rUuid = String(r.uuid_fakultas_unit ?? r.UuidFakultasUnit ?? "").trim().toLowerCase();
-          if (rUuid && prokerUnitUuid && rUuid === prokerUnitUuid) return true;
-
-          const rName = String(r.nama_fakultas_unit ?? r.NamaFakultasUnit ?? "").trim().toLowerCase();
-          if (
-            rName &&
-            prokerUnitName &&
-            (rName === prokerUnitName ||
-              prokerUnitName.includes(rName) ||
-              rName.includes(prokerUnitName))
-          ) {
-            return true;
-          }
-          return false;
-        });
-        if (extraMatch) return true;
-      }
-
-      // 2. Strict scoping untuk UPML, UPMS, dan normal user
-      if (curRole === "upml" || curRole === "upms" || curRole === "user") {
-        return false;
-      }
-
-      // 3. UPMF / Fakultas: mencakup 1 fakultas dan prodi-prodi di bawahnya
-      if (curRole === "upmf" || curRole === "fakultas") {
-        if (
-          assignedName &&
-          prokerParentFakultas &&
-          (assignedName === prokerParentFakultas ||
-            prokerParentFakultas.includes(assignedName) ||
-            assignedName.includes(prokerParentFakultas))
-        ) {
-          return true;
-        }
-        return false;
-      }
-
-      return false;
-    },
-    [isAdmin, isAnggaran, curRole, activeRoleUnit, user, positionYear],
+    (rawProker) =>
+      canAccessProkerUnit(rawProker, {
+        user,
+        curRole,
+        isAdmin,
+        activeRoleUnit,
+        positionYear,
+      }),
+    [user, isAdmin, curRole, activeRoleUnit, positionYear],
   );
 
   // Multi-scope support for Standar, Target, and Luaran
@@ -393,11 +277,7 @@ export default function ProkerV3AktivitasPage() {
     // 1. Cek dari user.extra_role (penugasan ABAC)
     if (Array.isArray(user?.extra_role) && user.extra_role.length > 0) {
       const match = user.extra_role.some((r) => {
-        const rRole = String(r.role ?? r.Role ?? "")
-          .toLowerCase()
-          .trim();
-        // Jika di level user, izinkan penugasan unit dari extra_role
-        if (!isLevelUser && rRole && rRole !== curRole) {
+        if (!matchesExtraRole(r, curRole) || !hasConcreteUnitId(r)) {
           return false;
         }
 
@@ -464,7 +344,7 @@ export default function ProkerV3AktivitasPage() {
     }
 
     return false;
-  }, [user, proker, positionYear, isUpmUser]);
+  }, [user, proker, positionYear, isUpmUser, curRole]);
 
   // Tombol tambah/edit/hapus aktivitas HANYA muncul di level user dengan target yang ditugaskan (bukan akun UPM dan tahun aktif harus cocok)
   const canAddAktivitas =

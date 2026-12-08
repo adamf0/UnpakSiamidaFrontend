@@ -23,6 +23,8 @@ import {
   cleanDuplicateJenjang,
   formatTanggalBulanTahun,
   isValidUuid,
+  matchesExtraRole,
+  hasConcreteUnitId,
 } from "@/Common/Utils";
 import {
   Plus,
@@ -461,18 +463,14 @@ export default function ProkerV3Page() {
     if (!Array.isArray(user?.extra_role)) return [];
     let matched = user.extra_role.filter(
       (r) =>
-        String(r.role ?? r.Role).toLowerCase() === curRole &&
+        matchesExtraRole(r, curRole) &&
+        hasConcreteUnitId(r) &&
         (!positionYear || String(r.tahun ?? r.Tahun) === String(positionYear)),
     );
-    if (matched.length === 0 && curRole === "user") {
+    if (matched.length === 0) {
       matched = user.extra_role.filter(
-        (r) =>
-          (!positionYear || String(r.tahun ?? r.Tahun) === String(positionYear)) &&
-          (r.id_fakultas_unit || r.IdFakultasUnit),
+        (r) => matchesExtraRole(r, curRole) && hasConcreteUnitId(r),
       );
-      if (matched.length === 0) {
-        matched = user.extra_role.filter((r) => r.id_fakultas_unit || r.IdFakultasUnit);
-      }
     }
     const unique = [];
     const seen = new Set();
@@ -1216,13 +1214,11 @@ export default function ProkerV3Page() {
     // 1. Cek dari penugasan ABAC (user.extra_role)
     if (Array.isArray(user?.extra_role) && user.extra_role.length > 0) {
       const match = user.extra_role.some((roleItem) => {
+        if (!matchesExtraRole(roleItem, curRole) || !hasConcreteUnitId(roleItem)) {
+          return false;
+        }
         const rYear = String(roleItem.tahun ?? roleItem.Tahun ?? "").trim();
         if (rYear && effYear && rYear !== effYear) return false;
-
-        const rRole = String(roleItem.role ?? roleItem.Role ?? "")
-          .toLowerCase()
-          .trim();
-        if (curRole !== "user" && rRole && rRole !== curRole) return false;
 
         const uId = roleItem.id_fakultas_unit ?? roleItem.IdFakultasUnit;
         if (uId && prokerFuId && String(uId) === prokerFuId) return true;
