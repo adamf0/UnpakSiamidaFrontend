@@ -129,10 +129,36 @@ export const ContentProvider = ({ children }) => {
   }, [availableYears, user?.extra_role]);
 
   /* ================= LEVEL ================= */
-  const [level, setLevel] = useState(() => {
+  const [level, setLevelState] = useState(() => {
     return localStorage.getItem("activeLevel") || null;
   });
   const [listLevel, setListLevel] = useState([]);
+
+  const persistLevel = (nextLevel) => {
+    if (nextLevel) {
+      localStorage.setItem("activeLevel", String(nextLevel));
+      const yr = String(positionYear || localStorage.getItem("positionYear") || "").trim();
+      if (yr) {
+        localStorage.setItem("activeLevelYear", yr);
+      }
+    } else {
+      localStorage.removeItem("activeLevel");
+      localStorage.removeItem("activeLevelYear");
+    }
+  };
+
+  const setLevel = (val) => {
+    if (typeof val === "function") {
+      setLevelState((prev) => {
+        const next = val(prev);
+        persistLevel(next);
+        return next;
+      });
+      return;
+    }
+    persistLevel(val);
+    setLevelState(val);
+  };
 
   /* ================= MODAL ================= */
   const [openChangeLevel, setOpenChangeLevel] = useState(false);
@@ -244,10 +270,6 @@ export const ContentProvider = ({ children }) => {
   const changeLevel = (val) => {
     if (!listLevel.includes(val)) return;
     setLevel(val);
-    localStorage.setItem("activeLevel", val);
-    if (positionYear) {
-      localStorage.setItem("activeLevelYear", String(positionYear));
-    }
     setOpenChangeLevel(false);
   };
 
