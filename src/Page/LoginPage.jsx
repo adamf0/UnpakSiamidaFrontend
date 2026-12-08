@@ -136,7 +136,7 @@ function LoginContent() {
               Masuk ke SIAMIDA
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 mt-1.5">
-              Sistem Penjaminan Mutu Internal & Program Kerja Universitas Pakuan
+              Sistem Informasi Audit Mutu Internal Dan Akreditasi
             </p>
           </div>
 
