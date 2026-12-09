@@ -10,6 +10,12 @@ import { useContent } from "@/Providers/ContentProvider";
 import { useAuth } from "@/Providers/AuthProvider";
 import { apiClient } from "@/Common/api";
 import {
+  getJadwalItemFields,
+  summarizeBatchSelection,
+  buildUniformBatchUpdates,
+  buildPerItemBatchUpdates,
+} from "./jadwalBatchUtils";
+import {
   Calendar,
   Plus,
   Pencil,
@@ -107,11 +113,54 @@ export default function JadwalProkerV3Page() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
 
-  // Bulk selection & parallel delete state
+  // Bulk selection, parallel delete & batch edit state
   const [selectedUuids, setSelectedUuids] = useState([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const selectAllRef = useRef(null);
+
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchEditMode, setBatchEditMode] = useState("uniform"); // 'uniform' | 'per-item'
+  const [batchUuids, setBatchUuids] = useState([]);
+  const [batchForm, setBatchForm] = useState({
+    tahun: "",
+    tanggal_mulai: "",
+    tanggal_akhir: "",
+  });
+  const [batchDraftRows, setBatchDraftRows] = useState([]);
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const [batchError, setBatchError] = useState("");
+  const [batchDropdownOpen, setBatchDropdownOpen] = useState(false);
+  const [batchSearchQuery, setBatchSearchQuery] = useState("");
+  const batchDropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!batchDropdownOpen) return;
+    const handleClickOutside = (e) => {
+      if (
+        batchDropdownRef.current &&
+        !batchDropdownRef.current.contains(e.target)
+      ) {
+        setBatchDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [batchDropdownOpen]);
+
+  useEffect(() => {
+    if (!batchModalOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      if (batchDropdownOpen) {
+        setBatchDropdownOpen(false);
+      } else if (!batchSubmitting) {
+        setBatchModalOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [batchModalOpen, batchDropdownOpen, batchSubmitting]);
 
   // Fetch unit options
   const fetchUnitOptions = useCallback(async () => {
@@ -227,6 +276,174 @@ export default function JadwalProkerV3Page() {
     setSelectedUuids((prev) =>
       prev.includes(uuid) ? prev.filter((u) => u !== uuid) : [...prev, uuid],
     );
+  };
+
+  // Batch edit derived state & handlers
+  const batchSelectedItems = useMemo(() => {
+    if (batchUuids.length === 0) return [];
+    const set = new Set(batchUuids);
+    return jadwalList.filter((item) => set.has(String(item.uuid ?? item.UUID ?? "")));
+  }, [jadwalList, batchUuids]);
+
+  const batchSummary = useMemo(
+    () => summarizeBatchSelection(batchSelectedItems),
+    [batchSelectedItems],
+  );
+
+  const isBatchDatesIncomplete =
+    batchEditMode === "uniform" &&
+    batchSummary.hasMixedDates &&
+    (!batchForm.tanggal_mulai || !batchForm.tanggal_akhir);
+
+  const filteredBatchOptions = useMemo(() => {
+    const allNormalized = jadwalList
+      .map(getJadwalItemFields)
+      .filter((i) => i.uuid);
+    if (!batchSearchQuery.trim()) return allNormalized;
+    const q = batchSearchQuery.toLowerCase().trim();
+    return allNormalized.filter(
+      (item) =>
+        item.unitName.toLowerCase().includes(q) ||
+        item.tahun.toLowerCase().includes(q) ||
+        item.unitType.toLowerCase().includes(q) ||
+        item.tanggalMulai.includes(q) ||
+        item.tanggalAkhir.includes(q),
+    );
+  }, [jadwalList, batchSearchQuery]);
+
+  const updateBatchSelection = useCallback(
+    (nextUuids) => {
+      const unique = Array.from(new Set(nextUuids.filter(Boolean)));
+      setBatchUuids(unique);
+      setBatchError("");
+
+      const uniqueSet = new Set(unique);
+      const nextItems = jadwalList.filter((item) =>
+        uniqueSet.has(String(item.uuid ?? item.UUID ?? "")),
+      );
+      const nextSummary = summarizeBatchSelection(nextItems);
+
+      setBatchDraftRows((prev) => {
+        const prevMap = new Map(prev.map((row) => [row.uuid, row]));
+        return nextSummary.items.map((item) => prevMap.get(item.uuid) || { ...item });
+      });
+
+      setBatchForm((prev) => ({
+        tahun: prev.tahun || nextSummary.sharedTahun,
+        tanggal_mulai: prev.tanggal_mulai || nextSummary.sharedMulai,
+        tanggal_akhir: prev.tanggal_akhir || nextSummary.sharedAkhir,
+      }));
+    },
+    [jadwalList],
+  );
+
+  const handleOpenBatchEdit = () => {
+    if (!isAdmin) {
+      addToast("warning", "Akses ditolak: Hanya admin yang dapat mengubah jadwal");
+      return;
+    }
+    if (selectedUuids.length === 0) return;
+
+    const selectedSet = new Set(selectedUuids);
+    const items = jadwalList.filter((item) =>
+      selectedSet.has(String(item.uuid ?? item.UUID ?? "")),
+    );
+    const summary = summarizeBatchSelection(items);
+    if (summary.items.length === 0) return;
+
+    setBatchUuids(summary.items.map((i) => i.uuid));
+    setBatchEditMode("uniform");
+    setBatchForm({
+      tahun: summary.sharedTahun,
+      tanggal_mulai: summary.sharedMulai,
+      tanggal_akhir: summary.sharedAkhir,
+    });
+    setBatchDraftRows(summary.items.map((i) => ({ ...i })));
+    setBatchError("");
+    setBatchSearchQuery("");
+    setBatchDropdownOpen(false);
+    setBatchModalOpen(true);
+  };
+
+  const handleBatchDraftChange = (uuid, field, value) => {
+    setBatchError("");
+    setBatchDraftRows((prev) =>
+      prev.map((row) => (row.uuid === uuid ? { ...row, [field]: value } : row)),
+    );
+  };
+
+  // Parallel batch update via existing PUT /proker_v3/jadwal/:uuid endpoint (no backend changes)
+  const handleSubmitBatchEdit = async (e) => {
+    e.preventDefault();
+    if (!isAdmin) {
+      addToast("warning", "Akses ditolak: Hanya admin yang dapat mengubah jadwal");
+      return;
+    }
+    if (batchSubmitting) return;
+
+    const validation =
+      batchEditMode === "uniform"
+        ? buildUniformBatchUpdates(batchSelectedItems, {
+            tahun: batchForm.tahun,
+            tanggalMulai: batchForm.tanggal_mulai,
+            tanggalAkhir: batchForm.tanggal_akhir,
+          })
+        : buildPerItemBatchUpdates(batchSelectedItems, batchDraftRows);
+
+    if (validation.error) {
+      setBatchError(validation.error);
+      addToast(validation.noChanges ? "info" : "warning", validation.error);
+      return;
+    }
+
+    setBatchError("");
+    setBatchSubmitting(true);
+    try {
+      const payloads = validation.payloads;
+      const results = await Promise.allSettled(
+        payloads.map((p) => {
+          const fd = new FormData();
+          fd.append("tahun", p.tahun);
+          fd.append("tanggal_mulai", p.tanggal_mulai);
+          fd.append("tanggal_akhir", p.tanggal_akhir);
+          fd.append("id_fakultas_unit", p.id_fakultas_unit);
+          return apiClient.put(`/proker_v3/jadwal/${p.uuid}`, fd);
+        }),
+      );
+
+      const failedUuids = [];
+      results.forEach((r, idx) => {
+        if (r.status === "rejected") failedUuids.push(payloads[idx].uuid);
+      });
+      const successCount = payloads.length - failedUuids.length;
+
+      if (failedUuids.length === 0) {
+        addToast(
+          "success",
+          `${successCount} jadwal program kerja berhasil diperbarui`,
+        );
+        setSelectedUuids([]);
+        setBatchModalOpen(false);
+      } else if (successCount > 0) {
+        addToast(
+          "warning",
+          `${successCount} jadwal berhasil diperbarui, ${failedUuids.length} gagal diperbarui`,
+        );
+        setSelectedUuids(failedUuids);
+        updateBatchSelection(failedUuids);
+      } else {
+        const firstErr =
+          results[0]?.reason?.response?.data?.error ||
+          results[0]?.reason?.message ||
+          "Gagal memperbarui jadwal program kerja yang dipilih";
+        setBatchError(firstErr);
+        addToast("error", firstErr);
+      }
+
+      await fetchJadwalList();
+    } finally {
+      setBatchSubmitting(false);
+    }
   };
 
   // Open Create Modal
@@ -651,21 +868,32 @@ export default function JadwalProkerV3Page() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {isAdmin && selectedUuids.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setConfirmBulkDelete(true)}
-                disabled={bulkDeleting}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-2xs transition cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
-              >
-                {bulkDeleting ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>Hapus Semua ({selectedUuids.length})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleOpenBatchEdit}
+                  disabled={bulkDeleting || batchSubmitting}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Edit Batch ({selectedUuids.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBulkDelete(true)}
+                  disabled={bulkDeleting || batchSubmitting}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-2xs transition cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                >
+                  {bulkDeleting ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>Hapus Semua ({selectedUuids.length})</span>
+                </button>
+              </>
             )}
             <div className="text-xs text-gray-500 font-medium">
               Total Jadwal: <span className="font-bold text-gray-700">{filteredList.length}</span>
@@ -1261,6 +1489,578 @@ export default function JadwalProkerV3Page() {
                       : "Perbarui Jadwal"}
                   </span>
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT BATCH JADWAL (TANPA PERUBAHAN BACKEND) */}
+      {batchModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="batch-jadwal-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !batchSubmitting) {
+              setBatchModalOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/40 backdrop-blur-2xs overflow-hidden overscroll-contain animate-fade-in"
+        >
+          <div
+            className={`bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-h-full flex flex-col overflow-hidden transition-all ${
+              batchEditMode === "per-item" ? "max-w-4xl" : "max-w-xl"
+            }`}
+          >
+            {/* Sticky Modal Header */}
+            <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-gray-100 bg-gray-50/70">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <CalendarRange className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3
+                    id="batch-jadwal-modal-title"
+                    className="font-bold text-gray-800 text-sm sm:text-base leading-tight"
+                  >
+                    Edit Batch Jadwal ({batchUuids.length})
+                  </h3>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    Perbarui jadwal terpilih sekaligus secara paralel.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 self-end sm:self-center">
+                <div
+                  role="tablist"
+                  aria-label="Mode edit batch"
+                  className="inline-flex items-center bg-gray-200/70 p-0.5 rounded-xl text-xs font-semibold"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={batchEditMode === "uniform"}
+                    onClick={() => {
+                      setBatchEditMode("uniform");
+                      setBatchError("");
+                    }}
+                    className={`px-3 py-1 rounded-lg transition cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                      batchEditMode === "uniform"
+                        ? "bg-white text-indigo-700 shadow-2xs font-bold"
+                        : "text-gray-600 hover:text-gray-800"
+                    }`}
+                  >
+                    Samakan Semua
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={batchEditMode === "per-item"}
+                    onClick={() => {
+                      setBatchEditMode("per-item");
+                      setBatchError("");
+                    }}
+                    className={`px-3 py-1 rounded-lg transition cursor-pointer focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                      batchEditMode === "per-item"
+                        ? "bg-white text-indigo-700 shadow-2xs font-bold"
+                        : "text-gray-600 hover:text-gray-800"
+                    }`}
+                  >
+                    Atur Per Item
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  aria-label="Tutup modal edit batch"
+                  onClick={() => setBatchModalOpen(false)}
+                  disabled={batchSubmitting}
+                  className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-indigo-600 transition cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Form */}
+            <form
+              onSubmit={handleSubmitBatchEdit}
+              aria-labelledby="batch-jadwal-modal-title"
+              className="flex flex-col flex-1 min-h-0"
+            >
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scrollbar [scrollbar-gutter:stable] p-6 space-y-4">
+                {/* Inline Error Alert */}
+                {batchError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className="font-medium leading-relaxed">{batchError}</span>
+                  </div>
+                )}
+
+                {batchEditMode === "uniform" ? (
+                  <>
+                    {/* Mixed Date / Year Explanation Banner */}
+                    {batchSummary.hasMixedAny && (
+                      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                        <div className="space-y-1">
+                          <div className="font-bold">
+                            Jadwal terpilih memiliki tanggal atau tahun yang berbeda
+                          </div>
+                          <p className="text-[11px] text-amber-800 leading-relaxed">
+                            {batchSummary.hasMixedDates ? (
+                              <>
+                                Lengkapi <strong>Tanggal Mulai</strong> dan{" "}
+                                <strong>Tanggal Akhir</strong> di bawah untuk mengaktifkan tombol Perbarui dan menyamakan semua jadwal, atau pindah ke tab{" "}
+                              </>
+                            ) : (
+                              <>
+                                Isi Tahun Program Kerja untuk menyamakan semua jadwal, atau pindah ke tab{" "}
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setBatchEditMode("per-item")}
+                              className="font-bold underline hover:text-amber-950 cursor-pointer"
+                            >
+                              Atur Per Item
+                            </button>{" "}
+                            untuk mengubah tiap jadwal secara terpisah.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Target Fakultas / Unit (Multi-Selected) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="batch-target-trigger"
+                          className="block text-xs font-bold text-gray-700 uppercase tracking-wider"
+                        >
+                          Target Fakultas / Unit <span className="text-rose-500">*</span>
+                        </label>
+                        <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                          Pilihan Ganda ({batchUuids.length} Jadwal)
+                        </span>
+                      </div>
+
+                      <div className="relative" ref={batchDropdownRef}>
+                        <button
+                          id="batch-target-trigger"
+                          type="button"
+                          aria-expanded={batchDropdownOpen}
+                          onClick={() => setBatchDropdownOpen((prev) => !prev)}
+                          className="w-full min-h-[42px] px-3.5 py-2 text-left rounded-xl border border-gray-200 bg-white hover:border-indigo-400 focus-visible:outline-2 focus-visible:outline-indigo-600 transition flex items-center justify-between gap-2 cursor-pointer shadow-2xs"
+                        >
+                          {batchSummary.items.length === 0 ? (
+                            <span className="text-xs text-gray-400 font-medium">
+                              Pilih jadwal yang akan diperbarui...
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0 py-0.5">
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold text-[11px] shrink-0">
+                                {batchSummary.items.length} Jadwal
+                              </span>
+                              {batchSummary.items.slice(0, 3).map((item) => (
+                                <span
+                                  key={item.uuid}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-medium max-w-[160px] truncate"
+                                >
+                                  <span className="truncate">{item.unitName}</span>
+                                </span>
+                              ))}
+                              {batchSummary.items.length > 3 && (
+                                <span className="text-xs text-gray-500 font-semibold">
+                                  +{batchSummary.items.length - 3} lainnya
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <ChevronDown
+                            className={`w-4 h-4 text-gray-400 transition-transform shrink-0 ${
+                              batchDropdownOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+
+                        {batchDropdownOpen && (
+                          <div className="mt-1.5 bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden">
+                            <div className="p-2.5 border-b border-gray-100 bg-gray-50/70">
+                              <div className="relative">
+                                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={batchSearchQuery}
+                                  onChange={(e) => setBatchSearchQuery(e.target.value)}
+                                  placeholder="Cari unit, tahun, atau tanggal..."
+                                  className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition font-medium"
+                                />
+                                {batchSearchQuery && (
+                                  <button
+                                    type="button"
+                                    aria-label="Hapus pencarian unit"
+                                    onClick={() => setBatchSearchQuery("")}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="max-h-48 overflow-y-auto modal-scrollbar p-1.5 space-y-1">
+                              {filteredBatchOptions.length === 0 ? (
+                                <div className="py-4 text-center text-gray-400 text-xs">
+                                  Tidak ada jadwal ditemukan untuk "{batchSearchQuery}"
+                                </div>
+                              ) : (
+                                filteredBatchOptions.map((opt) => {
+                                  const checked = batchUuids.includes(opt.uuid);
+                                  return (
+                                    <label
+                                      key={opt.uuid}
+                                      className={`px-3 py-2 rounded-xl cursor-pointer flex items-center justify-between gap-2 text-xs transition ${
+                                        checked
+                                          ? "bg-indigo-50/80 text-indigo-900 font-semibold border border-indigo-200"
+                                          : "hover:bg-gray-50 text-gray-700 font-medium border border-transparent"
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => {
+                                            const next = checked
+                                              ? batchUuids.filter((u) => u !== opt.uuid)
+                                              : [...batchUuids, opt.uuid];
+                                            updateBatchSelection(next);
+                                          }}
+                                          className="w-3.5 h-3.5 rounded accent-indigo-600 cursor-pointer shrink-0"
+                                        />
+                                        <span className="truncate">{opt.unitName}</span>
+                                      </div>
+                                      <span className="text-[10px] text-gray-500 font-mono shrink-0">
+                                        {opt.tahun} · {opt.tanggalMulai} s/d {opt.tanggalAkhir}
+                                      </span>
+                                    </label>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Removable chips preview when list is moderate */}
+                      {batchSummary.items.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto modal-scrollbar pr-1">
+                          {batchSummary.items.map((item) => (
+                            <span
+                              key={item.uuid}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-medium"
+                              title={`${item.unitName} (${item.tanggalMulai} s/d ${item.tanggalAkhir})`}
+                            >
+                              <span className="max-w-[180px] truncate">{item.unitName}</span>
+                              <button
+                                type="button"
+                                aria-label={`Keluarkan ${item.unitName} dari batch`}
+                                onClick={() =>
+                                  updateBatchSelection(
+                                    batchUuids.filter((u) => u !== item.uuid),
+                                  )
+                                }
+                                className="text-gray-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Tahun */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="batch-tahun"
+                          className="block text-xs font-bold text-gray-700 uppercase tracking-wider"
+                        >
+                          Tahun Program Kerja
+                        </label>
+                        {batchSummary.hasMixedTahun && (
+                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                            Beragam ({batchSummary.uniqueTahuns.length} tahun)
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="batch-tahun"
+                        name="tahun"
+                        type="text"
+                        inputMode="numeric"
+                        value={batchForm.tahun}
+                        onChange={(e) => {
+                          setBatchError("");
+                          setBatchForm((prev) => ({ ...prev, tahun: e.target.value }));
+                        }}
+                        placeholder={
+                          batchSummary.hasMixedTahun
+                            ? "Kosongkan agar tetap pakai tahun asli tiap jadwal"
+                            : "Contoh: 2027"
+                        }
+                        className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition font-medium"
+                      />
+                    </div>
+
+                    {/* Tanggal Mulai */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="batch-tanggal-mulai"
+                          className="block text-xs font-bold text-gray-700 uppercase tracking-wider"
+                        >
+                          Tanggal Mulai Pengajuan{" "}
+                          {batchSummary.hasMixedDates && (
+                            <span className="text-rose-500">*</span>
+                          )}
+                        </label>
+                        {batchSummary.hasMixedMulai && (
+                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                            Beragam ({batchSummary.uniqueMulai.length} tanggal)
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="batch-tanggal-mulai"
+                        name="tanggal_mulai"
+                        type="date"
+                        required={batchSummary.hasMixedDates}
+                        value={batchForm.tanggal_mulai}
+                        onChange={(e) => {
+                          setBatchError("");
+                          setBatchForm((prev) => ({
+                            ...prev,
+                            tanggal_mulai: e.target.value,
+                          }));
+                        }}
+                        aria-describedby={
+                          batchSummary.hasMixedDates ? "batch-mulai-help" : undefined
+                        }
+                        className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition font-medium"
+                      />
+                      {batchSummary.hasMixedDates && (
+                        <p id="batch-mulai-help" className="text-[11px] text-gray-500 mt-1">
+                          Wajib diisi untuk menyamakan tanggal mulai seluruh jadwal terpilih.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Tanggal Akhir */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label
+                          htmlFor="batch-tanggal-akhir"
+                          className="block text-xs font-bold text-gray-700 uppercase tracking-wider"
+                        >
+                          Tanggal Akhir Pengajuan{" "}
+                          {batchSummary.hasMixedDates && (
+                            <span className="text-rose-500">*</span>
+                          )}
+                        </label>
+                        {batchSummary.hasMixedAkhir && (
+                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                            Beragam ({batchSummary.uniqueAkhir.length} tanggal)
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="batch-tanggal-akhir"
+                        name="tanggal_akhir"
+                        type="date"
+                        required={batchSummary.hasMixedDates}
+                        value={batchForm.tanggal_akhir}
+                        onChange={(e) => {
+                          setBatchError("");
+                          setBatchForm((prev) => ({
+                            ...prev,
+                            tanggal_akhir: e.target.value,
+                          }));
+                        }}
+                        aria-describedby={
+                          batchSummary.hasMixedDates ? "batch-akhir-help" : undefined
+                        }
+                        className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition font-medium"
+                      />
+                      {batchSummary.hasMixedDates && (
+                        <p id="batch-akhir-help" className="text-[11px] text-gray-500 mt-1">
+                          Wajib diisi untuk menyamakan tanggal akhir seluruh jadwal terpilih.
+                        </p>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  /* Per-Item Batch Table Mode */
+                  <div className="space-y-3">
+                    <p className="text-xs text-gray-600">
+                      Ubah tahun, tanggal mulai, atau tanggal akhir langsung per baris. Hanya baris yang berubah yang akan dikirim ke server.
+                    </p>
+                    <div className="border border-gray-200 rounded-xl overflow-x-auto modal-scrollbar">
+                      <table className="w-full text-left text-xs min-w-[640px]">
+                        <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200 uppercase tracking-wider text-[11px]">
+                          <tr>
+                            <th className="py-2.5 px-3 w-10 text-center">#</th>
+                            <th className="py-2.5 px-3">Target Unit / Fakultas</th>
+                            <th className="py-2.5 px-3 w-24">Tahun</th>
+                            <th className="py-2.5 px-3 w-40">Tanggal Mulai</th>
+                            <th className="py-2.5 px-3 w-40">Tanggal Akhir</th>
+                            <th className="py-2.5 px-2 w-10 text-center">Hapus</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 bg-white">
+                          {batchDraftRows.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={6}
+                                className="py-6 px-4 text-center text-xs text-gray-500"
+                              >
+                                Belum ada jadwal terpilih. Kembali ke tab{" "}
+                                <button
+                                  type="button"
+                                  onClick={() => setBatchEditMode("uniform")}
+                                  className="font-semibold text-indigo-600 underline cursor-pointer"
+                                >
+                                  Samakan Semua
+                                </button>{" "}
+                                untuk memilih jadwal.
+                              </td>
+                            </tr>
+                          ) : (
+                            batchDraftRows.map((row, idx) => (
+                            <tr key={row.uuid} className="hover:bg-indigo-50/20">
+                              <td className="py-2 px-3 text-center text-gray-400 font-mono">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2 px-3 font-semibold text-gray-800">
+                                <div className="truncate max-w-[220px]" title={row.unitName}>
+                                  {row.unitName}
+                                </div>
+                                {row.unitType && (
+                                  <span className="text-[10px] uppercase text-gray-400 font-semibold">
+                                    {row.unitType}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2 px-3">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  aria-label={`Tahun ${row.unitName}`}
+                                  value={row.tahun}
+                                  onChange={(e) =>
+                                    handleBatchDraftChange(row.uuid, "tahun", e.target.value)
+                                  }
+                                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                                />
+                              </td>
+                              <td className="py-2 px-3">
+                                <input
+                                  type="date"
+                                  aria-label={`Tanggal mulai ${row.unitName}`}
+                                  value={row.tanggalMulai}
+                                  onChange={(e) =>
+                                    handleBatchDraftChange(
+                                      row.uuid,
+                                      "tanggalMulai",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                                />
+                              </td>
+                              <td className="py-2 px-3">
+                                <input
+                                  type="date"
+                                  aria-label={`Tanggal akhir ${row.unitName}`}
+                                  value={row.tanggalAkhir}
+                                  onChange={(e) =>
+                                    handleBatchDraftChange(
+                                      row.uuid,
+                                      "tanggalAkhir",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full px-2 py-1.5 text-xs rounded-lg border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
+                                />
+                              </td>
+                              <td className="py-2 px-2 text-center">
+                                <button
+                                  type="button"
+                                  aria-label={`Keluarkan ${row.unitName} dari batch`}
+                                  onClick={() =>
+                                    updateBatchSelection(
+                                      batchUuids.filter((u) => u !== row.uuid),
+                                    )
+                                  }
+                                  className="p-1 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Sticky Modal Footer */}
+              <div className="shrink-0 flex items-center justify-between gap-2.5 px-6 py-4 border-t border-gray-100 bg-white">
+                <span className="text-[11px] text-gray-500 font-medium">
+                  {batchUuids.length} jadwal dipilih
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setBatchModalOpen(false)}
+                    disabled={batchSubmitting}
+                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition cursor-pointer disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      batchSubmitting ||
+                      batchUuids.length === 0 ||
+                      isBatchDatesIncomplete
+                    }
+                    title={
+                      isBatchDatesIncomplete
+                        ? "Isi Tanggal Mulai dan Tanggal Akhir terlebih dahulu"
+                        : undefined
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-2xs hover:shadow transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    {batchSubmitting && (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
+                      {batchSubmitting
+                        ? "Memperbarui..."
+                        : `Perbarui ${batchUuids.length} Jadwal`}
+                    </span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>

@@ -4555,14 +4555,14 @@ export default function ProkerV3AktivitasPage() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" />
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity overflow-hidden overscroll-contain" />
           </Transition.Child>
 
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-              <Dialog.Panel className="relative transform overflow-hidden rounded-3xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-5xl border border-gray-100 flex flex-col max-h-[92vh]">
+          <div className="fixed inset-0 overflow-hidden overscroll-contain">
+            <div className="flex h-full items-center justify-center p-3 sm:p-5 text-center">
+              <Dialog.Panel className="relative transform overflow-hidden rounded-3xl bg-white text-left shadow-2xl transition-all w-full max-w-5xl border border-gray-100 flex flex-col max-h-full">
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-purple-50/80 via-indigo-50/30 to-white">
+                <div className="shrink-0 flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-purple-50/80 via-indigo-50/30 to-white">
                   <div className="flex items-center gap-3.5">
                     <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-purple-500/25 shrink-0 ring-4 ring-purple-100">
                       <Layers className="w-5 h-5" />
@@ -4592,8 +4592,9 @@ export default function ProkerV3AktivitasPage() {
                   </div>
                   <button
                     type="button"
+                    aria-label="Tutup modal"
                     onClick={() => setActModalOpen(false)}
-                    className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-white hover:shadow-xs border border-transparent hover:border-gray-200 transition cursor-pointer"
+                    className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-white hover:shadow-xs border border-transparent hover:border-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 transition cursor-pointer"
                     title="Tutup Modal"
                   >
                     <X className="w-5 h-5" />
@@ -4603,8 +4604,9 @@ export default function ProkerV3AktivitasPage() {
                 {/* Form Body */}
                 <form
                   onSubmit={handleSaveActivity}
-                  className="p-6 overflow-y-auto space-y-5"
+                  className="flex flex-col flex-1 min-h-0"
                 >
+                  <div className="p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scrollbar [scrollbar-gutter:stable] space-y-5">
                   {/* Nama Aktivitas */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
@@ -4909,7 +4911,7 @@ export default function ProkerV3AktivitasPage() {
                     )}
 
                     {/* Tabel Dinamis RAB */}
-                    <div className="border border-gray-200 rounded-2xl overflow-x-auto shadow-2xs bg-white">
+                    <div className="border border-gray-200 rounded-2xl overflow-x-auto modal-scrollbar shadow-2xs bg-white">
                       <table className="w-full text-xs min-w-[700px] border-collapse">
                         <thead>
                           <tr className="bg-purple-50/80 text-gray-800 border-b border-gray-200">
@@ -5263,9 +5265,10 @@ export default function ProkerV3AktivitasPage() {
                       </div>
                     )}
                   </div>
+                  </div>
 
                   {/* Actions Footer */}
-                  <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-end gap-3">
+                  <div className="shrink-0 px-6 py-4 border-t border-gray-100 bg-white flex flex-col sm:flex-row sm:items-center justify-end gap-3">
                     <div className="flex items-center justify-end gap-3">
                       <button
                         type="button"
@@ -5814,14 +5817,14 @@ export default function ProkerV3AktivitasPage() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" />
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity overflow-hidden overscroll-contain" />
           </Transition.Child>
 
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-              <Dialog.Panel className="relative transform overflow-hidden rounded-3xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-lg border border-gray-100 flex flex-col">
+          <div className="fixed inset-0 overflow-hidden overscroll-contain">
+            <div className="flex h-full items-center justify-center p-3 sm:p-5 text-center">
+              <Dialog.Panel className="relative transform overflow-hidden rounded-3xl bg-white text-left shadow-2xl transition-all w-full max-w-lg border border-gray-100 flex flex-col max-h-full">
                 {/* Header */}
-                <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-amber-50/80 via-orange-50/30 to-white">
+                <div className="shrink-0 flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-amber-50/80 via-orange-50/30 to-white">
                   <div className="flex items-center gap-3.5">
                     <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 shrink-0 ring-4 ring-amber-100">
                       <Coins className="w-5 h-5" />
@@ -5854,7 +5857,7 @@ export default function ProkerV3AktivitasPage() {
                 {/* Body Form */}
                 <form
                   onSubmit={handleSaveRevisiAnggaran}
-                  className="p-6 space-y-4"
+                  className="p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scrollbar space-y-4"
                 >
                   {/* Card Info Aktivitas & Anggaran Awal */}
                   <div className="bg-linear-to-br from-gray-50 to-slate-50 border border-gray-200/80 rounded-2xl p-4 space-y-3">
@@ -6063,11 +6066,11 @@ export default function ProkerV3AktivitasPage() {
             leaveFrom="opacity-100"
             leaveTo="opacity-0"
           >
-            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs" />
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs overflow-hidden overscroll-contain" />
           </Transition.Child>
 
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-3 sm:p-5 text-center">
+          <div className="fixed inset-0 overflow-hidden overscroll-contain">
+            <div className="flex h-full items-center justify-center p-3 sm:p-5 text-center">
               <Transition.Child
                 as={Fragment}
                 enter="ease-out duration-300"
@@ -6077,9 +6080,9 @@ export default function ProkerV3AktivitasPage() {
                 leaveFrom="opacity-100 scale-100"
                 leaveTo="opacity-0 scale-95"
               >
-                <Dialog.Panel className="w-full max-w-5xl transform overflow-hidden rounded-3xl bg-white p-5 sm:p-6 text-left align-middle shadow-2xl transition-all border border-purple-100 space-y-4">
-                  {/* Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <Dialog.Panel className="w-full max-w-5xl max-h-full flex flex-col transform overflow-hidden rounded-3xl bg-white text-left align-middle shadow-2xl transition-all border border-purple-100">
+                  {/* Sticky Header */}
+                  <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 pt-5 sm:pt-6 pb-3.5 border-b border-gray-100 bg-white">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 shadow-2xs">
                         <Coins className="w-5 h-5" />
@@ -6105,7 +6108,7 @@ export default function ProkerV3AktivitasPage() {
                           <button
                             type="button"
                             onClick={handleAddRabDetailRow}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-xs hover:shadow-md transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-xs hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-1 transition cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Tambah Rincian SBU</span>
@@ -6114,16 +6117,20 @@ export default function ProkerV3AktivitasPage() {
                       )}
                       <button
                         type="button"
+                        aria-label="Tutup modal"
                         onClick={() => {
                           setRabDetailModalOpen(false);
                           setRabDetailAct(null);
                         }}
-                        className="p-1.5 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition cursor-pointer"
+                        className="p-1.5 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 transition cursor-pointer"
                       >
                         <X className="w-5 h-5" />
                       </button>
                     </div>
                   </div>
+
+                  {/* Scrollable Body (inside Dialog.Panel so dragging the scrollbar never closes the modal) */}
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain modal-scrollbar [scrollbar-gutter:stable] px-5 sm:px-6 py-4 space-y-4">
 
                   {/* Lock Explanation Note */}
                   {isRabDetailLocked && (
@@ -6325,7 +6332,7 @@ export default function ProkerV3AktivitasPage() {
                   )}
 
                   {/* Dynamic Table RAB */}
-                  <div className="border border-gray-200 rounded-2xl overflow-x-auto shadow-2xs bg-white">
+                  <div className="border border-gray-200 rounded-2xl overflow-x-auto modal-scrollbar shadow-2xs bg-white">
                     <table className="w-full text-xs min-w-[700px] border-collapse">
                       <thead>
                         <tr className="bg-purple-50/80 text-gray-800 border-b border-gray-200">
@@ -6594,9 +6601,10 @@ export default function ProkerV3AktivitasPage() {
                       </span>
                     </div>
                   </div>
+                  </div>
 
-                  {/* Modal Footer Buttons */}
-                  <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
+                  {/* Sticky Modal Footer Buttons */}
+                  <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-gray-100 bg-white flex items-center justify-end gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
