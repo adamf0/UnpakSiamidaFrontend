@@ -7,6 +7,8 @@ import {
   BULAN_LIST,
   WEEKS,
   parseSlotArray,
+  getTimelineRkSlots,
+  getTimelineRSlots,
   formatBytes,
   formatRupiah,
   isTimelineLinkRecord,
@@ -910,8 +912,8 @@ export default function ProkerV3AktivitasModal({
                           ) : (
                             <div className="space-y-4">
                               {data.Timelines.map((tl, idx) => {
-                                const rkSlots = parseSlotArray(tl.JadwalRk);
-                                const rSlots = parseSlotArray(tl.JadwalR);
+                                const rkSlots = getTimelineRkSlots(tl);
+                                const rSlots = getTimelineRSlots(tl);
                                 const pendingFiles = selectedFilesByTimeline[tl.Id] || [];
                                 const isUploading = uploadingTimelineId === tl.Id;
 

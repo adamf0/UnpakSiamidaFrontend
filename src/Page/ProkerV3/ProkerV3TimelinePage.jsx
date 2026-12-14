@@ -3460,20 +3460,8 @@ export default function ProkerV3TimelinePage() {
                     </tr>
                   ) : (
                     timelines.map((tl, idx) => {
-                      const tlRkSlots = parseSlotArray(tl.JadwalRk);
-                      const tlRSlots = parseSlotArray(tl.JadwalR);
-                      const tlRkAwal = tl.TanggalRkAwal
-                        ? tl.TanggalRkAwal.slice(0, 10)
-                        : "";
-                      const tlRkAkhir = tl.TanggalRkAkhir
-                        ? tl.TanggalRkAkhir.slice(0, 10)
-                        : "";
-                      const tlRAwal = tl.TanggalRAwal
-                        ? tl.TanggalRAwal.slice(0, 10)
-                        : "";
-                      const tlRAkhir = tl.TanggalRAkhir
-                        ? tl.TanggalRAkhir.slice(0, 10)
-                        : "";
+                      const tlRkSlots = getTimelineRkSlots(tl);
+                      const tlRSlots = getTimelineRSlots(tl);
 
                       return (
                         <tr
@@ -3499,17 +3487,8 @@ export default function ProkerV3TimelinePage() {
                           {BULAN_LIST.map((b) =>
                             WEEKS.map((w) => {
                               const slotKey = `${b.key}_${w}`;
-                              const isRk =
-                                tlRkSlots.includes(slotKey) ||
-                                isWeekInDateRange(
-                                  b.key,
-                                  w,
-                                  tlRkAwal,
-                                  tlRkAkhir,
-                                );
-                              const isR =
-                                tlRSlots.includes(slotKey) ||
-                                isWeekInDateRange(b.key, w, tlRAwal, tlRAkhir);
+                              const isRk = tlRkSlots.includes(slotKey);
+                              const isR = tlRSlots.includes(slotKey);
 
                               return (
                                 <td

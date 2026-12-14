@@ -96,26 +96,24 @@ export function getSlotsFromDateRange(startStr, endStr) {
 
 export function getTimelineRkSlots(tl) {
   if (!tl) return [];
-  const parsed = parseSlotArray(tl.JadwalRk ?? tl.jadwal_rk);
-  if (parsed && parsed.length > 0) return parsed;
   const start = tl.TanggalRkAwal ?? tl.tanggal_rk_awal;
   const end = tl.TanggalRkAkhir ?? tl.tanggal_rk_akhir;
   if (start && end) {
-    return getSlotsFromDateRange(start, end);
+    const derived = getSlotsFromDateRange(start, end);
+    if (derived.length > 0) return derived;
   }
-  return [];
+  return parseSlotArray(tl.JadwalRk ?? tl.jadwal_rk);
 }
 
 export function getTimelineRSlots(tl) {
   if (!tl) return [];
-  const parsed = parseSlotArray(tl.JadwalR ?? tl.jadwal_r);
-  if (parsed && parsed.length > 0) return parsed;
   const start = tl.TanggalRAwal ?? tl.tanggal_r_awal;
   const end = tl.TanggalRAkhir ?? tl.tanggal_r_akhir;
   if (start && end) {
-    return getSlotsFromDateRange(start, end);
+    const derived = getSlotsFromDateRange(start, end);
+    if (derived.length > 0) return derived;
   }
-  return [];
+  return parseSlotArray(tl.JadwalR ?? tl.jadwal_r);
 }
 
 export function summarizeSlots(slots) {
