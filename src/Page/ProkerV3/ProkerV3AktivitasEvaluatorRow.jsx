@@ -218,7 +218,7 @@ export default function ProkerV3AktivitasEvaluatorRow({
                               #{tl.NoAktivitas || idx + 1}
                             </span>
                             <span
-                              className="truncate max-w-[180px] inline-block font-bold text-gray-900"
+                              className="inline-block font-bold text-gray-900"
                               title={tl.NamaAktivitas}
                             >
                               {tl.NamaAktivitas}
