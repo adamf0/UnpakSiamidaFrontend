@@ -17,37 +17,46 @@ export const WEEKS = ["M1", "M2", "M3", "M4"];
 
 export function parseSlotArray(str) {
   if (!str) return [];
-  if (Array.isArray(str)) return str;
+  const normalize = (arr) =>
+    arr
+      .map((s) =>
+        typeof s === "string"
+          ? s.trim().replace(/^PEBRUARI_/i, "FEBRUARI_")
+          : s,
+      )
+      .filter(Boolean);
+  if (Array.isArray(str)) return normalize(str);
   try {
     const parsed = JSON.parse(str);
-    if (Array.isArray(parsed)) return parsed;
+    if (Array.isArray(parsed)) return normalize(parsed);
   } catch (e) {
-    return str.split(",").map((s) => s.trim()).filter(Boolean);
+    return normalize(str.split(","));
   }
   return [];
 }
 
-export function getSlotsFromDateRange(startStr, endStr) {
-  if (!startStr || !endStr) return [];
-  const s = new Date(startStr);
-  const e = new Date(endStr);
-  if (isNaN(s.getTime()) || isNaN(e.getTime())) return [];
+function parseLocalCalendarDate(val, endOfDay = false) {
+  if (!val) return null;
+  const clean = String(val).trim().slice(0, 10);
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    return new Date(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      endOfDay ? 23 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 59 : 0,
+    );
+  }
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d;
+}
 
-  const year = s.getFullYear() || new Date().getFullYear();
-  const slotToMonthIndex = {
-    JANUARI: 0,
-    PEBRUARI: 1,
-    MARET: 2,
-    APRIL: 3,
-    MEI: 4,
-    JUNI: 5,
-    JULI: 6,
-    AGUSTUS: 7,
-    SEPTEMBER: 8,
-    OKTOBER: 9,
-    NOVEMBER: 10,
-    DESEMBER: 11,
-  };
+export function getSlotsFromDateRange(startStr, endStr) {
+  const s = parseLocalCalendarDate(startStr, false);
+  const e = parseLocalCalendarDate(endStr, true);
+  if (!s || !e || e < s) return [];
 
   const weekToDayRange = {
     M1: [1, 7],
@@ -56,17 +65,30 @@ export function getSlotsFromDateRange(startStr, endStr) {
     M4: [22, 31],
   };
 
+  const startYear = s.getFullYear();
+  const endYear = Math.min(e.getFullYear(), startYear + 2);
+  const matched = new Set();
+
+  for (let yr = startYear; yr <= endYear; yr++) {
+    BULAN_LIST.forEach((b, mIdx) => {
+      // Clamp M4 end day to the real last day of the month so 30-day months and Feb never overflow into the next month.
+      const lastDay = new Date(yr, mIdx + 1, 0).getDate();
+      WEEKS.forEach((w) => {
+        const [dStart, dEnd] = weekToDayRange[w] || [1, 7];
+        const weekStart = new Date(yr, mIdx, Math.min(dStart, lastDay), 0, 0, 0);
+        const weekEnd = new Date(yr, mIdx, Math.min(dEnd, lastDay), 23, 59, 59);
+        if (weekEnd >= s && weekStart <= e) {
+          matched.add(`${b.key}_${w}`);
+        }
+      });
+    });
+  }
+
   const slots = [];
   BULAN_LIST.forEach((b) => {
-    const mIdx = slotToMonthIndex[b.key];
-    if (mIdx === undefined) return;
     WEEKS.forEach((w) => {
-      const [dStart, dEnd] = weekToDayRange[w] || [1, 7];
-      const weekStart = new Date(year, mIdx, dStart, 0, 0, 0);
-      const weekEnd = new Date(year, mIdx, dEnd, 23, 59, 59);
-      if (weekEnd >= s && weekStart <= e) {
-        slots.push(`${b.key}_${w}`);
-      }
+      const key = `${b.key}_${w}`;
+      if (matched.has(key)) slots.push(key);
     });
   });
   return slots;
@@ -74,20 +96,24 @@ export function getSlotsFromDateRange(startStr, endStr) {
 
 export function getTimelineRkSlots(tl) {
   if (!tl) return [];
-  const parsed = parseSlotArray(tl.JadwalRk);
+  const parsed = parseSlotArray(tl.JadwalRk ?? tl.jadwal_rk);
   if (parsed && parsed.length > 0) return parsed;
-  if (tl.TanggalRkAwal && tl.TanggalRkAkhir) {
-    return getSlotsFromDateRange(tl.TanggalRkAwal, tl.TanggalRkAkhir);
+  const start = tl.TanggalRkAwal ?? tl.tanggal_rk_awal;
+  const end = tl.TanggalRkAkhir ?? tl.tanggal_rk_akhir;
+  if (start && end) {
+    return getSlotsFromDateRange(start, end);
   }
   return [];
 }
 
 export function getTimelineRSlots(tl) {
   if (!tl) return [];
-  const parsed = parseSlotArray(tl.JadwalR);
+  const parsed = parseSlotArray(tl.JadwalR ?? tl.jadwal_r);
   if (parsed && parsed.length > 0) return parsed;
-  if (tl.TanggalRAwal && tl.TanggalRAkhir) {
-    return getSlotsFromDateRange(tl.TanggalRAwal, tl.TanggalRAkhir);
+  const start = tl.TanggalRAwal ?? tl.tanggal_r_awal;
+  const end = tl.TanggalRAkhir ?? tl.tanggal_r_akhir;
+  if (start && end) {
+    return getSlotsFromDateRange(start, end);
   }
   return [];
 }

@@ -964,49 +964,11 @@ export default function ProkerV3TimelinePage() {
     }
   }, [positionYear, fetchJadwalStatus]);
 
-  // Helper to map month to 0-indexed month
-  const slotToMonthIndex = useMemo(
-    () => ({
-      JANUARI: 0,
-      FEBRUARI: 1,
-      MARET: 2,
-      APRIL: 3,
-      MEI: 4,
-      JUNI: 5,
-      JULI: 6,
-      AGUSTUS: 7,
-      SEPTEMBER: 8,
-      OKTOBER: 9,
-      NOVEMBER: 10,
-      DESEMBER: 11,
-    }),
-    [],
-  );
-
-  const weekToDayRange = useMemo(
-    () => ({
-      M1: [1, 7],
-      M2: [8, 14],
-      M3: [15, 21],
-      M4: [22, 31],
-    }),
-    [],
-  );
-
   const isWeekInDateRange = (monthKey, week, startStr, endStr) => {
     if (!startStr || !endStr) return false;
-    const s = new Date(startStr);
-    const e = new Date(endStr);
-    if (isNaN(s.getTime()) || isNaN(e.getTime())) return false;
-
-    const year = s.getFullYear() || currentYear;
-    const mIdx = slotToMonthIndex[monthKey];
-    if (mIdx === undefined) return false;
-
-    const [dStart, dEnd] = weekToDayRange[week] || [1, 7];
-    const weekStart = new Date(year, mIdx, dStart, 0, 0, 0);
-    const weekEnd = new Date(year, mIdx, dEnd, 23, 59, 59);
-    return weekEnd >= s && weekStart <= e;
+    return getSlotsFromDateRange(startStr, endStr).includes(
+      `${monthKey}_${week}`,
+    );
   };
 
   // Activity Schedule information (Read-only data for the matrix viewer)
